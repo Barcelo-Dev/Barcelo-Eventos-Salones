@@ -402,36 +402,42 @@
 .hint-auto{color:var(--teal-d);font-weight:600;font-size:12.5px}
 /* ===================== MÓDULO CONTROLES ===================== */
 
-.wrap-xwide{max-width:1800px;width:96vw}
-.ctrl-monthbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:16px;margin-bottom:4px}
+.wrap-xwide{max-width:1760px;width:97vw}
+.ctrl-monthbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:16px;margin-bottom:4px}
 .ctrl-monthbar label{font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
 .ctrl-monthbar select{padding:9px 14px;border:1px solid var(--line);border-radius:10px;font-family:var(--sans);font-size:15px;font-weight:600;color:var(--ink);background:var(--paper);cursor:pointer}
-.ctrl-count{color:var(--muted);font-size:14px}
+.ctrl-count{color:var(--muted);font-size:14px;margin-left:6px}
 
 /* ---- Tabla estilo Excel ---- */
 .xls-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;margin-top:18px}
-.xls-table{border-collapse:collapse;width:100%;font-size:13.5px;white-space:nowrap}
-.xls-table th{background:var(--teal-d);color:#fff;font-family:var(--sans);font-weight:700;font-size:11.5px;text-transform:uppercase;letter-spacing:.03em;padding:11px 14px;text-align:left;position:sticky;top:0;z-index:2}
-.xls-table td{padding:10px 14px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);color:var(--ink-soft)}
+.xls-table{border-collapse:collapse;width:100%;font-size:13px}
+.xls-table th{background:var(--teal-d);color:#fff;font-family:var(--sans);font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.02em;padding:10px 10px;text-align:left}
+.xls-table td{padding:9px 10px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);color:var(--ink-soft);vertical-align:top}
 .xls-table td.c-num{text-align:right;font-variant-numeric:tabular-nums}
 .xls-table td.c-ev{font-weight:600;color:var(--ink)}
-.xls-table td.c-fecha{text-align:center;background:var(--sky);color:var(--navy);min-width:62px;position:sticky;left:0;z-index:1}
-.c-fecha.f-first b{font-size:18px;font-family:var(--serif)}
-.c-fecha .f-dow{display:block;font-size:10.5px;text-transform:capitalize;color:var(--muted)}
+.xls-table td.c-fecha{text-align:center;background:var(--sky);color:var(--navy)}
+.c-fecha.f-first b{font-size:17px;font-family:var(--serif)}
+.c-fecha .f-dow{display:block;font-size:10px;text-transform:capitalize;color:var(--muted)}
+.c-dash{color:var(--line)}
+.d-line{padding:1px 0}
+.d-line b{color:var(--teal-d)}
 .day-start td{border-top:2px solid var(--teal)}
-.xls-lock{background:var(--paper)}
 .xls-lock:hover td{background:var(--ivory)}
 .xls-lock:hover td.c-fecha{background:var(--sky)}
 .xls-empty{cursor:pointer}
-.xls-empty td{height:40px;background:repeating-linear-gradient(45deg,transparent,transparent 9px,rgba(21,127,159,.035) 9px,rgba(21,127,159,.035) 18px)}
+.xls-empty td{height:38px;background:repeating-linear-gradient(45deg,transparent,transparent 9px,rgba(21,127,159,.035) 9px,rgba(21,127,159,.035) 18px)}
 .xls-empty:hover td{background:var(--sky)}
 .xls-empty td.c-fecha{background:var(--sky)}
 .xls-add{color:var(--teal-d);font-weight:700;font-size:12px}
-.c-estado{display:flex;align-items:center;gap:8px}
-.lock-badge{font-size:14px}
-.xls-free{border:1px solid var(--line);background:var(--paper);color:var(--navy);border-radius:7px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;font-family:var(--sans)}
+.c-estado{white-space:nowrap}
+.lock-badge{font-size:13px;margin-right:6px}
+.xls-free{border:1px solid var(--line);background:var(--paper);color:var(--navy);border-radius:7px;padding:3px 9px;font-size:11.5px;font-weight:600;cursor:pointer;font-family:var(--sans)}
 .xls-free:hover{border-color:var(--teal);color:var(--teal-d)}
-.xls-owner{font-size:11.5px;color:var(--muted);font-style:italic}
+.xls-owner{font-size:11px;color:var(--muted);font-style:italic}
+
+/* Pedidos: ancho fijo al 100% para que quepa sin barra horizontal */
+.ped-table{table-layout:fixed}
+.ped-table th,.ped-table td{white-space:normal;word-break:break-word;overflow-wrap:anywhere}
 
 /* ---- Detalle del pedido (resumen diario) ---- */
 .det-box{margin-top:18px}
@@ -445,15 +451,16 @@
 .det-legend .lg.ok{background:#D6EFE4;color:#1E7A5A}
 .det-fecha{margin-left:auto;font-size:13.5px;color:var(--ink-soft);display:flex;align-items:center}
 .det-fecha select{padding:7px 12px;border:1px solid var(--line);border-radius:9px;font-family:var(--sans);font-size:13.5px;font-weight:600;color:var(--ink);cursor:pointer}
-.det-box .xls-wrap{margin-top:0;border-radius:0 0 12px 12px}
-.det-table td.c-ev{white-space:normal}
-.det-table td.c-fecha{position:static}
+.det-box .xls-wrap{margin-top:0;border-radius:0 0 12px 12px;overflow-x:visible}
+.det-table{table-layout:fixed}
+.det-table col.cw1{width:16%}.det-table col.cw2{width:40%}
+.det-table td,.det-table th{white-space:normal}
 .det-ok td{background:#fff}
 .det-warn td{background:#FEFBF2}
 .det-bad td{background:#FDF4F3}
-.det-warn td.c-num:nth-child(5) b{color:#9A6B16}
-.det-bad td.c-num:nth-child(5) b{color:#B0413B}
-.det-ok td.c-num:nth-child(5) b{color:#1E7A5A}
+.det-warn td.c-num b{color:#9A6B16}
+.det-bad td.c-num b{color:#B0413B}
+.det-ok td.c-num b{color:#1E7A5A}
 
 /* ---- Formulario ---- */
 .form-hint{font-size:13px;color:var(--muted);margin:18px 0 10px;padding-top:12px;border-top:1px dashed var(--line)}

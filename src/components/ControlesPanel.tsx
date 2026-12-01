@@ -1,6 +1,14 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { EJECUTIVAS, SALONES_CTRL, SERVICIOS, CATALOGO, ARTICULO_NOMBRE, CAT_LABEL, MESES, ANIO_ACTUAL, fechasDelMes, semaforo } from "@/lib/controles";
+
+const ANIOS = [ANIO_ACTUAL - 1, ANIO_ACTUAL, ANIO_ACTUAL + 1, ANIO_ACTUAL + 2];
+type Par = { id: string | null; cant: number };
+function celdaDiseno(pares: Par[]) {
+  const items = pares.filter((p) => p.id);
+  if (!items.length) return <span className="c-dash">—</span>;
+  return <>{items.map((p, i) => <div key={i} className="d-line">{ARTICULO_NOMBRE[p.id!] ?? p.id} <b>×{p.cant}</b></div>)}</>;
+}
 import type { Pedido, Disponibilidad, NuevoPedido } from "@/lib/controles-types";
 import { listarPedidosRango, disponibilidadFecha, crearPedido, liberarPedido } from "@/app/controles/actions";
 
@@ -18,20 +26,21 @@ const nombre = (id: string | null) => (id ? ARTICULO_NOMBRE[id] ?? id : "—");
 
 export default function ControlesPanel({ email }: { email: string }) {
   const now = new Date();
+  const [anio, setAnio] = useState(ANIO_ACTUAL);
   const [mes, setMes] = useState(now.getMonth());
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [loading, setLoading] = useState(true);
   const [formFecha, setFormFecha] = useState<string | null>(null);
   const [tab, setTab] = useState<"pedidos" | "detalle">("pedidos");
 
-  const fechas = useMemo(() => fechasDelMes(ANIO_ACTUAL, mes), [mes]);
+  const fechas = useMemo(() => fechasDelMes(anio, mes), [anio, mes]);
 
   async function refrescar() {
     setLoading(true);
     const data = await listarPedidosRango(fechas[0], fechas[fechas.length - 1]);
     setPedidos(data); setLoading(false);
   }
-  useEffect(() => { refrescar(); /* eslint-disable-next-line */ }, [mes]);
+  useEffect(() => { refrescar(); /* eslint-disable-next-line */ }, [anio, mes]);
 
   const pedidosPorFecha = useMemo(() => {
     const g: Record<string, Pedido[]> = {};
@@ -53,9 +62,13 @@ export default function ControlesPanel({ email }: { email: string }) {
         <div className="ctrl-monthbar">
           <label>Mes</label>
           <select value={mes} onChange={(e) => setMes(Number(e.target.value))}>
-            {MESES.map((m, i) => <option key={i} value={i}>{m} {ANIO_ACTUAL}</option>)}
+            {MESES.map((m, i) => <option key={i} value={i}>{m}</option>)}
           </select>
-          <span className="ctrl-count">{pedidos.length} pedido{pedidos.length === 1 ? "" : "s"} en {MESES[mes]}</span>
+          <label>Año</label>
+          <select value={anio} onChange={(e) => setAnio(Number(e.target.value))}>
+            {ANIOS.map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
+          <span className="ctrl-count">{pedidos.length} pedido{pedidos.length === 1 ? "" : "s"} en {MESES[mes]} {anio}</span>
         </div>
 
         <div className="tabs" style={{ marginTop: 6 }}>
@@ -94,13 +107,17 @@ function PedidosMes({ fechas, pedidosPorFecha, email, onNuevo, onChange }: {
 
   return (
     <div className="xls-wrap">
-      <table className="xls-table">
+      <table className="xls-table ped-table">
+        <colgroup>
+          <col style={{ width: "4%" }} /><col style={{ width: "8%" }} /><col style={{ width: "13%" }} />
+          <col style={{ width: "9%" }} /><col style={{ width: "6%" }} /><col style={{ width: "4%" }} />
+          <col style={{ width: "11%" }} /><col style={{ width: "12%" }} /><col style={{ width: "12%" }} />
+          <col style={{ width: "7%" }} /><col style={{ width: "7%" }} /><col style={{ width: "7%" }} /><col style={{ width: "8%" }} />
+        </colgroup>
         <thead>
           <tr>
             <th>Fecha</th><th>Ejecutiva</th><th>Evento</th><th>Salón</th><th>Servicio</th><th>PAX</th>
-            <th>Centro 1</th><th>Cant.</th><th>Centro 2</th><th>Cant.</th>
-            <th>Mantel 1</th><th>Cant.</th><th>Mantel 2</th><th>Cant.</th>
-            <th>Cubremantel 1</th><th>Cant.</th><th>Cubremantel 2</th><th>Cant.</th>
+            <th>Centros navideños</th><th>Manteles</th><th>Cubremanteles</th>
             <th>Sillas / fundas</th><th>Baja plato</th><th>Servilletas</th><th>Estado</th>
           </tr>
         </thead>
@@ -139,15 +156,12 @@ function FilasDia({ fecha, delDia, vacias, totalFilas, email, busy, onLiberar, o
           <td>{p.salon || "—"}</td>
           <td>{p.servicio || "—"}</td>
           <td className="c-num">{p.pax}</td>
-          <td>{nombre(p.centro1_id)}</td><td className="c-num">{p.centro1_cant || "—"}</td>
-          <td>{nombre(p.centro2_id)}</td><td className="c-num">{p.centro2_cant || "—"}</td>
-          <td>{nombre(p.mantel1_id)}</td><td className="c-num">{p.mantel1_cant || "—"}</td>
-          <td>{nombre(p.mantel2_id)}</td><td className="c-num">{p.mantel2_cant || "—"}</td>
-          <td>{nombre(p.cubre1_id)}</td><td className="c-num">{p.cubre1_cant || "—"}</td>
-          <td>{nombre(p.cubre2_id)}</td><td className="c-num">{p.cubre2_cant || "—"}</td>
-          <td>{nombre(p.silla_id)}{p.silla_id ? ` ×${p.pax}` : ""}</td>
-          <td>{nombre(p.bajaplato_id)}{p.bajaplato_id ? ` ×${p.pax}` : ""}</td>
-          <td>{nombre(p.servilleta_id)}{p.servilleta_id ? ` ×${p.pax}` : ""}</td>
+          <td>{celdaDiseno([{ id: p.centro1_id, cant: p.centro1_cant }, { id: p.centro2_id, cant: p.centro2_cant }])}</td>
+          <td>{celdaDiseno([{ id: p.mantel1_id, cant: p.mantel1_cant }, { id: p.mantel2_id, cant: p.mantel2_cant }])}</td>
+          <td>{celdaDiseno([{ id: p.cubre1_id, cant: p.cubre1_cant }, { id: p.cubre2_id, cant: p.cubre2_cant }])}</td>
+          <td>{p.silla_id ? <>{nombre(p.silla_id)} <b>×{p.pax}</b></> : <span className="c-dash">—</span>}</td>
+          <td>{p.bajaplato_id ? <>{nombre(p.bajaplato_id)} <b>×{p.pax}</b></> : <span className="c-dash">—</span>}</td>
+          <td>{p.servilleta_id ? <>{nombre(p.servilleta_id)} <b>×{p.pax}</b></> : <span className="c-dash">—</span>}</td>
           <td className="c-estado">
             <span className="lock-badge" title={`Registrado por ${p.creado_por}`}>🔒</span>
             {p.creado_por === email
@@ -161,7 +175,7 @@ function FilasDia({ fecha, delDia, vacias, totalFilas, email, busy, onLiberar, o
         return (
           <tr key={"v" + i} className={`xls-empty ${idx === 0 ? "day-start" : ""}`} onClick={() => onNuevo(fecha)} title="Registrar un pedido en este espacio">
             {celdaFecha(idx)}
-            <td colSpan={20}></td>
+            <td colSpan={11}></td>
             <td className="c-estado"><span className="xls-add">+ registrar</span></td>
           </tr>
         );
@@ -209,6 +223,9 @@ function DetalleTab({ fechas }: { fechas: string[] }) {
       ) : (
         <div className="xls-wrap">
           <table className="xls-table det-table">
+            <colgroup>
+              <col className="cw1" /><col className="cw2" /><col /><col /><col /><col />
+            </colgroup>
             <thead>
               <tr><th>Categoría</th><th>Artículo</th><th className="c-num">Stock base</th><th className="c-num">Solicitado</th><th className="c-num">Saldo</th><th className="c-num">Faltante</th></tr>
             </thead>
