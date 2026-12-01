@@ -6,11 +6,14 @@
 
 -- ---------- EXISTENCIAS (stock base por artículo) ----------
 create table if not exists existencias (
-  id         text primary key,
-  categoria  text not null,          -- mantel | cubremantel | silla | bajaplato | servilleta | centro
-  articulo   text not null,
-  stock_base int  not null default 0
+  id           text primary key,
+  categoria    text not null,          -- mantel | cubremantel | silla | bajaplato | servilleta | centro
+  articulo     text not null,
+  stock_base   int  not null default 0,
+  limpieza_min int  not null default 0  -- minutos que tarda el artículo en limpiarse tras el evento
 );
+-- Migración para instalaciones existentes:
+alter table existencias add column if not exists limpieza_min int not null default 0;
 
 insert into existencias (id,categoria,articulo,stock_base) values
   ('mantel-mantel-para-tipo-escuela-azul','mantel','Mantel para tipo Escuela Azul',230),
@@ -116,6 +119,8 @@ create table if not exists pedidos (
   salon        text,
   servicio     text,                 -- Desayuno | Almuerzo | Cena
   pax          int  not null default 0,
+  hora_inicio  time,                  -- hora de inicio del evento
+  duracion_min int,                   -- duración del evento en minutos
   -- diseños elegidos (hasta 2 por categoría) + cantidades
   centro1_id   text, centro1_cant int default 0,
   centro2_id   text, centro2_cant int default 0,
@@ -136,6 +141,9 @@ create table if not exists pedidos (
   updated_at   timestamptz not null default now()
 );
 create index if not exists pedidos_fecha_idx on pedidos(fecha);
+-- Migración para instalaciones existentes:
+alter table pedidos add column if not exists hora_inicio  time;
+alter table pedidos add column if not exists duracion_min int;
 
 -- ---------- RLS: solo personal autenticado ----------
 alter table existencias enable row level security;
@@ -194,62 +202,112 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- ---------- Disponibilidad (semáforo) por fecha ----------
+-- "Solicitado" = pico de uso SIMULTÁNEO del día (considerando horario + limpieza).
+-- Dos eventos que no se traslapan en el tiempo pueden usar la misma pieza.
+drop function if exists disponibilidad_fecha(date);  -- cambia el tipo de retorno (agrega limpieza_min)
 create or replace function disponibilidad_fecha(p_fecha date)
-returns table(id text, categoria text, articulo text, stock_base int, solicitado bigint, saldo bigint)
+returns table(id text, categoria text, articulo text, stock_base int, limpieza_min int, solicitado bigint, saldo bigint)
 language sql stable security definer set search_path = public as $$
-  select x.id, x.categoria, x.articulo, x.stock_base,
-         coalesce(c.cant,0) as solicitado,
-         (x.stock_base - coalesce(c.cant,0)) as saldo
+  select x.id, x.categoria, x.articulo, x.stock_base, coalesce(x.limpieza_min,0) as limpieza_min,
+         coalesce(pk.peak,0)::bigint as solicitado,
+         (x.stock_base - coalesce(pk.peak,0))::bigint as saldo
   from existencias x
-  left join comprometido_fecha(p_fecha) c on c.item_id = x.id
+  left join lateral (
+    -- pico: en el inicio de cada pedido que usa el artículo, suma de los pedidos cuyo
+    -- intervalo [inicio, inicio+duración+limpieza) contiene ese instante
+    select max(s.suma) as peak
+    from (
+      select (
+        select sum((o2.demanda->>x.id)::int)
+        from pedidos o2
+        where o2.fecha = p_fecha and (o2.demanda ? x.id)
+          and (p_fecha + coalesce(o2.hora_inicio, time '00:00')) <= (p_fecha + coalesce(o1.hora_inicio, time '00:00'))
+          and (p_fecha + coalesce(o2.hora_inicio, time '00:00')
+               + make_interval(mins => coalesce(o2.duracion_min,1440) + coalesce(x.limpieza_min,0)))
+              > (p_fecha + coalesce(o1.hora_inicio, time '00:00'))
+      ) as suma
+      from pedidos o1
+      where o1.fecha = p_fecha and (o1.demanda ? x.id)
+    ) s
+  ) pk on true
   order by x.categoria, x.articulo;
 $$;
 
--- ---------- Crear pedido (con bloqueo anti-sobreventa) ----------
+-- ---------- Faltante por horario (anti-sobreventa con ventanas de tiempo) ----------
+create or replace function _faltante_tiempo(p_fecha date, p_inicio time, p_dur int, p_dem jsonb, p_excluir uuid)
+returns text language plpgsql stable security definer set search_path = public as $$
+declare
+  v_falt text := '';
+  rec record; v_stock int; v_limp int; v_art text; v_ns timestamp; v_ne timestamp; v_peak int;
+begin
+  for rec in select key as item_id, (value)::int as qn from jsonb_each_text(p_dem) loop
+    select stock_base, coalesce(limpieza_min,0), articulo into v_stock, v_limp, v_art
+      from existencias where id = rec.item_id;
+    if v_stock is null then
+      v_falt := v_falt || format('• %s: no está registrado en existencias%s', rec.item_id, chr(10));
+      continue;
+    end if;
+    v_ns := p_fecha + p_inicio;                                   -- inicio de la ventana del nuevo pedido
+    v_ne := v_ns + make_interval(mins => p_dur + v_limp);         -- fin = evento + limpieza del artículo
+    -- pico de uso simultáneo (incluyendo el nuevo pedido) en instantes clave dentro de [v_ns, v_ne)
+    select max(sub.suma) into v_peak
+    from (
+      select rec.qn + coalesce((
+               select sum((o.demanda->>rec.item_id)::int)
+               from pedidos o
+               where o.fecha = p_fecha
+                 and (p_excluir is null or o.id <> p_excluir)
+                 and (o.demanda ? rec.item_id)
+                 and (p_fecha + coalesce(o.hora_inicio, time '00:00')) <= cand.inst
+                 and (p_fecha + coalesce(o.hora_inicio, time '00:00')
+                      + make_interval(mins => coalesce(o.duracion_min,1440) + v_limp)) > cand.inst
+             ),0) as suma
+      from (
+        select v_ns as inst
+        union
+        select (p_fecha + o2.hora_inicio)
+        from pedidos o2
+        where o2.fecha = p_fecha
+          and (p_excluir is null or o2.id <> p_excluir)
+          and o2.hora_inicio is not null
+          and (o2.demanda ? rec.item_id)
+          and (p_fecha + o2.hora_inicio) >= v_ns
+          and (p_fecha + o2.hora_inicio) < v_ne
+      ) cand
+    ) sub;
+    if v_peak > v_stock then
+      v_falt := v_falt || format('• %s: en ese horario se necesitarían %s y solo hay %s%s', v_art, v_peak, v_stock, chr(10));
+    end if;
+  end loop;
+  return v_falt;
+end; $$;
+
+-- ---------- Crear pedido (bloqueo anti-sobreventa por horario) ----------
 create or replace function crear_pedido(p jsonb)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
-  v_fecha date := (p->>'fecha')::date;
-  v_dem jsonb;
-  v_row pedidos;
-  v_falt text := '';
-  r record;
+  v_fecha  date := (p->>'fecha')::date;
+  v_inicio time := coalesce((p->>'hora_inicio')::time, time '00:00');
+  v_dur    int  := coalesce((p->>'duracion_min')::int, 1440);
+  v_dem jsonb; v_row pedidos; v_falt text;
 begin
   if v_fecha is null then raise exception 'Fecha requerida'; end if;
   -- serializa los pedidos de la MISMA fecha: dos usuarios no compiten por la última pieza
   perform pg_advisory_xact_lock(hashtext('pedido-' || v_fecha::text));
 
   v_dem := _demanda(p);
-
-  -- valida contra el saldo actual de la fecha
-  for r in
-    select e.key as item_id, (e.value)::int as cant from jsonb_each_text(v_dem) e
-  loop
-    declare v_saldo bigint;
-    begin
-      select x.stock_base - coalesce(c.cant,0) into v_saldo
-      from existencias x
-      left join comprometido_fecha(v_fecha) c on c.item_id = x.id
-      where x.id = r.item_id;
-      if v_saldo is null then
-        v_falt := v_falt || format('• %s: no está registrado en existencias%s', r.item_id, chr(10));
-      elsif r.cant > v_saldo then
-        v_falt := v_falt || format('• %s: pide %s, disponibles %s%s',
-          (select articulo from existencias where id=r.item_id), r.cant, greatest(v_saldo,0), chr(10));
-      end if;
-    end;
-  end loop;
-
+  v_falt := _faltante_tiempo(v_fecha, v_inicio, v_dur, v_dem, null);
   if v_falt <> '' then
-    raise exception 'No hay inventario suficiente para la fecha %: %', v_fecha, chr(10) || v_falt;
+    raise exception 'No hay inventario suficiente en ese horario (%): %', v_fecha, chr(10) || v_falt;
   end if;
 
-  insert into pedidos (fecha,ejecutiva,evento,salon,servicio,pax,
+  insert into pedidos (fecha,ejecutiva,evento,salon,servicio,pax,hora_inicio,duracion_min,
       centro1_id,centro1_cant,centro2_id,centro2_cant,
       mantel1_id,mantel1_cant,mantel2_id,mantel2_cant,
       cubre1_id,cubre1_cant,cubre2_id,cubre2_cant,
       silla_id,bajaplato_id,servilleta_id,demanda,bloqueado,creado_por)
   values (v_fecha, p->>'ejecutiva', p->>'evento', p->>'salon', p->>'servicio', coalesce((p->>'pax')::int,0),
+      (p->>'hora_inicio')::time, (p->>'duracion_min')::int,
       nullif(p->>'centro1_id',''), coalesce((p->>'centro1_cant')::int,0), nullif(p->>'centro2_id',''), coalesce((p->>'centro2_cant')::int,0),
       nullif(p->>'mantel1_id',''), coalesce((p->>'mantel1_cant')::int,0), nullif(p->>'mantel2_id',''), coalesce((p->>'mantel2_cant')::int,0),
       nullif(p->>'cubre1_id',''),  coalesce((p->>'cubre1_cant')::int,0),  nullif(p->>'cubre2_id',''),  coalesce((p->>'cubre2_cant')::int,0),

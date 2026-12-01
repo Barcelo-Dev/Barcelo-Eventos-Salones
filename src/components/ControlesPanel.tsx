@@ -10,7 +10,20 @@ function celdaDiseno(pares: Par[]) {
   return <>{items.map((p, i) => <div key={i} className="d-line">{ARTICULO_NOMBRE[p.id!] ?? p.id} <b>×{p.cant}</b></div>)}</>;
 }
 import type { Pedido, Disponibilidad, NuevoPedido } from "@/lib/controles-types";
-import { listarPedidosRango, disponibilidadFecha, crearPedido, liberarPedido } from "@/app/controles/actions";
+import { listarPedidosRango, disponibilidadFecha, crearPedido, liberarPedido, actualizarLimpieza } from "@/app/controles/actions";
+
+const fmtHora = (hhmm: string | null) => {
+  if (!hhmm) return "";
+  const [h, m] = hhmm.split(":").map(Number);
+  const ap = h < 12 ? "a.m." : "p.m.";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m).padStart(2, "0")} ${ap}`;
+};
+const fmtDur = (min: number | null) => {
+  if (!min) return "";
+  const h = Math.floor(min / 60), m = min % 60;
+  return m ? `${h}h ${m}m` : `${h}h`;
+};
 
 const fmtFechaLarga = (s: string) =>
   new Date(s + "T00:00").toLocaleDateString("es-GT", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
@@ -155,7 +168,7 @@ function FilasDia({ fecha, delDia, email, busy, onLiberar }: {
           <td>{p.ejecutiva || "—"}</td>
           <td className="c-ev">{p.evento || "—"}</td>
           <td>{p.salon || "—"}</td>
-          <td>{p.servicio || "—"}</td>
+          <td>{p.servicio || "—"}{p.hora_inicio ? <span className="c-hora">{fmtHora(p.hora_inicio)}{p.duracion_min ? ` · ${fmtDur(p.duracion_min)}` : ""}</span> : ""}</td>
           <td className="c-num">{p.pax}</td>
           <td>{celdaDiseno([{ id: p.centro1_id, cant: p.centro1_cant }, { id: p.centro2_id, cant: p.centro2_cant }])}</td>
           <td>{celdaDiseno([{ id: p.mantel1_id, cant: p.mantel1_cant }, { id: p.mantel2_id, cant: p.mantel2_cant }])}</td>
@@ -182,13 +195,23 @@ function DetalleTab({ fechas }: { fechas: string[] }) {
   const [disp, setDisp] = useState<Disponibilidad[]>([]);
   const [loading, setLoading] = useState(true);
 
+  async function cargar(d = dia) {
+    setLoading(true);
+    const data = await disponibilidadFecha(d);
+    setDisp(data); setLoading(false);
+  }
   useEffect(() => {
     if (!fechas.includes(dia)) { setDia(fechas[0]); return; }
-    let vivo = true;
-    setLoading(true);
-    disponibilidadFecha(dia).then((d) => { if (vivo) { setDisp(d); setLoading(false); } });
-    return () => { vivo = false; };
+    cargar(dia); /* eslint-disable-next-line */
   }, [dia, fechas]);
+
+  async function cambiarLimpieza(id: string, horas: number) {
+    const min = Math.max(0, Math.round((horas || 0) * 60));
+    setDisp((prev) => prev.map((x) => (x.id === id ? { ...x, limpieza_min: min } : x))); // optimista
+    const r = await actualizarLimpieza(id, min);
+    if (!r.ok) { alert(r.error); cargar(); return; }
+    cargar(); // recalcula saldos con la nueva limpieza
+  }
 
   const rows = useMemo(() => disp.map((d) => ({ ...d, faltante: d.saldo < 0 ? -d.saldo : 0 })), [disp]);
 
@@ -215,10 +238,14 @@ function DetalleTab({ fechas }: { fechas: string[] }) {
         <div className="xls-wrap">
           <table className="xls-table det-table">
             <colgroup>
-              <col className="cw1" /><col className="cw2" /><col /><col /><col /><col />
+              <col className="cw1" /><col className="cw2" /><col /><col className="cwlimp" /><col /><col /><col />
             </colgroup>
             <thead>
-              <tr><th>Categoría</th><th>Artículo</th><th className="c-num">Stock base</th><th className="c-num">Solicitado</th><th className="c-num">Saldo</th><th className="c-num">Faltante</th></tr>
+              <tr>
+                <th>Categoría</th><th>Artículo</th><th className="c-num">Stock base</th>
+                <th className="c-num">Duración de limpieza (h)</th>
+                <th className="c-num">Solicitado</th><th className="c-num">Saldo</th><th className="c-num">Faltante</th>
+              </tr>
             </thead>
             <tbody>
               {rows.map((d) => (
@@ -226,6 +253,11 @@ function DetalleTab({ fechas }: { fechas: string[] }) {
                   <td>{CAT_LABEL[d.categoria] ?? d.categoria}</td>
                   <td className="c-ev">{d.articulo}</td>
                   <td className="c-num">{d.stock_base}</td>
+                  <td className="c-num">
+                    <input className="limp-input" type="number" min={0} step={0.5}
+                      defaultValue={d.limpieza_min ? d.limpieza_min / 60 : 0}
+                      onBlur={(e) => { const h = Number(e.target.value) || 0; if (Math.round(h * 60) !== d.limpieza_min) cambiarLimpieza(d.id, h); }} />
+                  </td>
                   <td className="c-num">{d.solicitado}</td>
                   <td className="c-num"><b>{d.saldo}</b></td>
                   <td className="c-num">{d.faltante || "—"}</td>
@@ -242,6 +274,7 @@ function DetalleTab({ fechas }: { fechas: string[] }) {
 /* ---------------- Formulario de nuevo pedido ---------------- */
 const emptyForm = (fecha: string): NuevoPedido => ({
   fecha, ejecutiva: "", evento: "", salon: "", servicio: "Cena", pax: 0,
+  hora_inicio: "18:00", duracion_min: 300,
   centro1_id: "", centro1_cant: 0, centro2_id: "", centro2_cant: 0,
   mantel1_id: "", mantel1_cant: 0, mantel2_id: "", mantel2_cant: 0,
   cubre1_id: "", cubre1_cant: 0, cubre2_id: "", cubre2_cant: 0,
@@ -260,6 +293,8 @@ function PedidoForm({ fecha, onClose, onSaved }: { fecha: string; onClose: () =>
     if (!f.evento.trim()) { setErr("Ingrese el nombre del evento."); return; }
     if (!f.salon) { setErr("Seleccione el salón."); return; }
     if (!(f.pax >= 1)) { setErr("Ingrese los pax (al menos 1)."); return; }
+    if (!f.hora_inicio) { setErr("Ingrese la hora de inicio."); return; }
+    if (!(f.duracion_min >= 30)) { setErr("Ingrese la duración del evento (mínimo 0.5 horas)."); return; }
     setSaving(true);
     const r = await crearPedido(f);
     setSaving(false);
@@ -306,7 +341,10 @@ function PedidoForm({ fecha, onClose, onSaved }: { fecha: string; onClose: () =>
               <select value={f.servicio} onChange={(e) => set("servicio", e.target.value)}>{SERVICIOS.map((x) => <option key={x}>{x}</option>)}</select>
             </div>
             <div className="field"><label>PAX <span className="req">*</span></label><input type="number" min={1} value={f.pax || ""} onChange={(e) => set("pax", Number(e.target.value) || 0)} placeholder="Ej. 120" /></div>
+            <div className="field"><label>Hora de inicio <span className="req">*</span></label><input type="time" value={f.hora_inicio} onChange={(e) => set("hora_inicio", e.target.value)} /></div>
+            <div className="field"><label>Duración del evento (horas) <span className="req">*</span></label><input type="number" min={0.5} step={0.5} value={f.duracion_min ? f.duracion_min / 60 : ""} onChange={(e) => set("duracion_min", Math.round((Number(e.target.value) || 0) * 60))} placeholder="Ej. 5" /></div>
           </div>
+          <p className="form-hint" style={{ borderTop: "none", paddingTop: 0, marginTop: 4 }}>El mobiliario queda reservado desde la hora de inicio hasta el fin del evento más el tiempo de limpieza de cada artículo.</p>
 
           <p className="form-hint">Sillas/fundas, baja platos y servilletas se calculan a 1 por PAX ({f.pax || 0}).</p>
           <div className="form-grid">

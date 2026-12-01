@@ -43,6 +43,17 @@ export async function crearPedido(input: NuevoPedido) {
   }
 }
 
+export async function actualizarLimpieza(id: string, limpieza_min: number) {
+  try {
+    const { supabase } = await requireUser();
+    const { error } = await supabase.from("existencias").update({ limpieza_min }).eq("id", id);
+    if (error) return { ok: false as const, error: error.message };
+    return { ok: true as const };
+  } catch (e: any) {
+    return { ok: false as const, error: e.message ?? "Error al actualizar la limpieza" };
+  }
+}
+
 export async function liberarPedido(id: string) {
   try {
     const { supabase } = await requireUser();
