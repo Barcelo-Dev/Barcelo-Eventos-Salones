@@ -28,7 +28,7 @@ function Donut({ data }: { data: { label: string; value: number; color: string }
   );
 }
 
-export default function StaffDashboard({ initialQuotes, visitas, email }: { initialQuotes: Cotizacion[]; visitas: Visita[]; email: string }) {
+export default function StaffDashboard({ initialQuotes, visitas, email, rol }: { initialQuotes: Cotizacion[]; visitas: Visita[]; email: string; rol?: string }) {
   const router = useRouter();
   const [tab, setTab] = useState<"resumen" | "cotizaciones">("resumen");
   const [editing, setEditing] = useState<Cotizacion | null>(null);
@@ -78,6 +78,7 @@ export default function StaffDashboard({ initialQuotes, visitas, email }: { init
           </div>
           <div style={{ display: "flex", gap: 8 }}>
             <a className="btn btn-ghost" href="/controles">Controles</a>
+            {rol === "admin" && <a className="btn btn-ghost" href="/personal/usuarios">Usuarios</a>}
             <button className="btn btn-ghost" onClick={logout}>Cerrar sesión</button>
           </div>
         </div>

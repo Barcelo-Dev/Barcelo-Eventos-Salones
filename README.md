@@ -88,6 +88,33 @@ supabase/schema.sql   (tablas, RLS, funciones y seed)
 public/assets/        (logotipos e ícono Barceló)
 ```
 
+## Usuarios y roles (acceso interno)
+
+El acceso al panel y a Controles es con **usuario corto** (no correo). Internamente cada
+usuario se guarda como `usuario@barcelo.local`, pero en el login solo se escribe el usuario.
+
+**Roles:**
+- **Administrador:** puede crear/editar/eliminar usuarios y cambiar roles, **liberar** y
+  **editar** pedidos, y editar el inventario (duración de limpieza).
+- **Usuario normal:** registra y consulta pedidos, ve el inventario, pero no libera ni edita.
+
+**Crear usuarios desde la plataforma:** inicia sesión como administrador → botón **Usuarios**
+(en el panel) → **Nuevo usuario**. Requiere la clave `service_role` de Supabase configurada
+como variable de entorno **`SUPABASE_SERVICE_ROLE_KEY`** (en `.env.local` y en Vercel). Esta
+clave es secreta y solo se usa en el servidor; nunca la publiques.
+
+**Primer administrador (una sola vez):** después de ejecutar `controles.sql`, marca como
+admin a un usuario existente en el **SQL Editor** de Supabase y vuelve a iniciar sesión:
+
+```sql
+update auth.users
+   set raw_app_meta_data = coalesce(raw_app_meta_data,'{}'::jsonb) || '{"rol":"admin"}'::jsonb
+ where email = 'admin@barcelo.com';
+```
+
+(Los usuarios creados antes con correo completo pueden seguir entrando escribiendo su correo
+completo en el campo Usuario.)
+
 ## Módulo de Controles (control de pedidos de banquetes)
 
 Apartado interno en **`/controles`** (protegido con el mismo login del personal), para

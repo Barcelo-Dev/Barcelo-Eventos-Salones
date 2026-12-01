@@ -145,22 +145,33 @@ create index if not exists pedidos_fecha_idx on pedidos(fecha);
 alter table pedidos add column if not exists hora_inicio  time;
 alter table pedidos add column if not exists duracion_min int;
 
+-- ---------- Rol del usuario (desde el JWT: app_metadata.rol) ----------
+-- 'admin' = administrador; cualquier otro valor (o nulo) = usuario normal.
+create or replace function es_admin() returns boolean
+language sql stable as $$
+  select coalesce((auth.jwt() -> 'app_metadata' ->> 'rol') = 'admin', false);
+$$;
+
 -- ---------- RLS: solo personal autenticado ----------
 alter table existencias enable row level security;
 alter table pedidos     enable row level security;
 
 drop policy if exists exist_staff_read on existencias;
 create policy exist_staff_read on existencias for select to authenticated using (true);
+-- Editar existencias (p. ej. duración de limpieza): SOLO administrador.
 drop policy if exists exist_staff_upd on existencias;
-create policy exist_staff_upd on existencias for update to authenticated using (true) with check (true);
+drop policy if exists exist_admin_upd on existencias;
+create policy exist_admin_upd on existencias for update to authenticated using (es_admin()) with check (es_admin());
 
 drop policy if exists pedidos_staff_read on pedidos;
 create policy pedidos_staff_read on pedidos for select to authenticated using (true);
--- Escritura/borrado directos se hacen por funciones; el dueño puede editar/liberar su fila:
+-- Edición/borrado directos se hacen por funciones; solo el administrador puede modificar/eliminar filas.
 drop policy if exists pedidos_owner_mod on pedidos;
-create policy pedidos_owner_mod on pedidos for update to authenticated using (creado_por = auth.email()) with check (creado_por = auth.email());
+drop policy if exists pedidos_admin_mod on pedidos;
+create policy pedidos_admin_mod on pedidos for update to authenticated using (es_admin()) with check (es_admin());
 drop policy if exists pedidos_owner_del on pedidos;
-create policy pedidos_owner_del on pedidos for delete to authenticated using (creado_por = auth.email());
+drop policy if exists pedidos_admin_del on pedidos;
+create policy pedidos_admin_del on pedidos for delete to authenticated using (es_admin());
 
 -- ---------- Construir mapa de demanda desde los campos ----------
 -- _acum: suma c unidades a la clave k dentro del mapa d (ignora claves vacías/0)
@@ -318,20 +329,67 @@ begin
   return to_jsonb(v_row);
 end; $$;
 
--- ---------- Liberar (borrar) un pedido: solo su creador o admin ----------
+-- ---------- Liberar (borrar) un pedido: SOLO administrador ----------
 create or replace function liberar_pedido(p_id uuid)
 returns void language plpgsql security definer set search_path = public as $$
 declare v_row pedidos;
 begin
+  if not es_admin() then raise exception 'Solo un administrador puede liberar pedidos'; end if;
   select * into v_row from pedidos where id = p_id;
   if v_row.id is null then raise exception 'Pedido no encontrado'; end if;
-  if v_row.creado_por <> auth.email() then
-    raise exception 'Solo % puede liberar este pedido', v_row.creado_por;
-  end if;
   delete from pedidos where id = p_id;
+end; $$;
+
+-- ---------- Editar un pedido: SOLO administrador (re-valida horario/inventario) ----------
+create or replace function actualizar_pedido(p_id uuid, p jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_fecha  date := (p->>'fecha')::date;
+  v_inicio time := coalesce((p->>'hora_inicio')::time, time '00:00');
+  v_dur    int  := coalesce((p->>'duracion_min')::int, 1440);
+  v_dem jsonb; v_row pedidos; v_falt text;
+begin
+  if not es_admin() then raise exception 'Solo un administrador puede editar pedidos'; end if;
+  if v_fecha is null then raise exception 'Fecha requerida'; end if;
+  perform pg_advisory_xact_lock(hashtext('pedido-' || v_fecha::text));
+
+  v_dem := _demanda(p);
+  v_falt := _faltante_tiempo(v_fecha, v_inicio, v_dur, v_dem, p_id);  -- excluye el propio pedido
+  if v_falt <> '' then
+    raise exception 'No hay inventario suficiente en ese horario (%): %', v_fecha, chr(10) || v_falt;
+  end if;
+
+  update pedidos set
+    fecha = v_fecha, ejecutiva = p->>'ejecutiva', evento = p->>'evento', salon = p->>'salon',
+    servicio = p->>'servicio', pax = coalesce((p->>'pax')::int,0),
+    hora_inicio = (p->>'hora_inicio')::time, duracion_min = (p->>'duracion_min')::int,
+    centro1_id = nullif(p->>'centro1_id',''), centro1_cant = coalesce((p->>'centro1_cant')::int,0),
+    centro2_id = nullif(p->>'centro2_id',''), centro2_cant = coalesce((p->>'centro2_cant')::int,0),
+    mantel1_id = nullif(p->>'mantel1_id',''), mantel1_cant = coalesce((p->>'mantel1_cant')::int,0),
+    mantel2_id = nullif(p->>'mantel2_id',''), mantel2_cant = coalesce((p->>'mantel2_cant')::int,0),
+    cubre1_id = nullif(p->>'cubre1_id',''), cubre1_cant = coalesce((p->>'cubre1_cant')::int,0),
+    cubre2_id = nullif(p->>'cubre2_id',''), cubre2_cant = coalesce((p->>'cubre2_cant')::int,0),
+    silla_id = nullif(p->>'silla_id',''), bajaplato_id = nullif(p->>'bajaplato_id',''), servilleta_id = nullif(p->>'servilleta_id',''),
+    demanda = v_dem, updated_at = now()
+  where id = p_id
+  returning * into v_row;
+  if v_row.id is null then raise exception 'Pedido no encontrado'; end if;
+  return to_jsonb(v_row);
 end; $$;
 
 grant execute on function disponibilidad_fecha(date) to authenticated;
 grant execute on function comprometido_fecha(date,uuid) to authenticated;
 grant execute on function crear_pedido(jsonb) to authenticated;
 grant execute on function liberar_pedido(uuid) to authenticated;
+grant execute on function actualizar_pedido(uuid,jsonb) to authenticated;
+grant execute on function es_admin() to authenticated;
+
+-- =========================================================================
+--  BOOTSTRAP DEL PRIMER ADMINISTRADOR (ejecutar UNA vez, ajustando el correo)
+--  Marca como admin a un usuario existente. Debe volver a iniciar sesión
+--  para que el rol tome efecto.
+--
+--  update auth.users
+--     set raw_app_meta_data = coalesce(raw_app_meta_data,'{}'::jsonb) || '{"rol":"admin"}'::jsonb
+--   where email = 'admin@barcelo.com';
+-- =========================================================================

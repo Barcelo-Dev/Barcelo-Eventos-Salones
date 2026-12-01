@@ -5,5 +5,6 @@ export const dynamic = "force-dynamic";
 export default async function ControlesPage() {
   const supabase = getSupabaseServer();
   const { data: { user } } = await supabase.auth.getUser();
-  return <ControlesPanel email={user?.email ?? ""} />;
+  const rol = (user?.app_metadata as any)?.rol === "admin" ? "admin" : "normal";
+  return <ControlesPanel email={user?.email ?? ""} rol={rol} />;
 }

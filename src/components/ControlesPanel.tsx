@@ -10,7 +10,7 @@ function celdaDiseno(pares: Par[]) {
   return <>{items.map((p, i) => <div key={i} className="d-line">{ARTICULO_NOMBRE[p.id!] ?? p.id} <b>×{p.cant}</b></div>)}</>;
 }
 import type { Pedido, Disponibilidad, NuevoPedido } from "@/lib/controles-types";
-import { listarPedidosRango, disponibilidadFecha, crearPedido, liberarPedido, actualizarLimpieza } from "@/app/controles/actions";
+import { listarPedidosRango, disponibilidadFecha, crearPedido, actualizarPedido, liberarPedido, actualizarLimpieza } from "@/app/controles/actions";
 
 const fmtHora = (hhmm: string | null) => {
   if (!hhmm) return "";
@@ -37,7 +37,8 @@ const CATS_DISENO = ["centro", "mantel", "cubremantel"] as const;
 const CATS_PAX = ["silla", "bajaplato", "servilleta"] as const;
 const nombre = (id: string | null) => (id ? ARTICULO_NOMBRE[id] ?? id : "—");
 
-export default function ControlesPanel({ email }: { email: string }) {
+export default function ControlesPanel({ email, rol }: { email: string; rol?: string }) {
+  const esAdmin = rol === "admin";
   const now = new Date();
   const hoyISO = now.toISOString().split("T")[0];
   const [anio, setAnio] = useState(ANIO_ACTUAL);
@@ -45,6 +46,7 @@ export default function ControlesPanel({ email }: { email: string }) {
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [loading, setLoading] = useState(true);
   const [formFecha, setFormFecha] = useState<string | null>(null);
+  const [editando, setEditando] = useState<Pedido | null>(null);
   const [tab, setTab] = useState<"pedidos" | "detalle">("pedidos");
 
   const fechas = useMemo(() => fechasDelMes(anio, mes), [anio, mes]);
@@ -93,22 +95,26 @@ export default function ControlesPanel({ email }: { email: string }) {
         </div>
 
         {loading ? <div className="empty">Cargando…</div> : tab === "pedidos" ? (
-          <PedidosMes fechas={fechas} pedidosPorFecha={pedidosPorFecha} email={email} onChange={refrescar} />
+          <PedidosMes fechas={fechas} pedidosPorFecha={pedidosPorFecha} esAdmin={esAdmin} onEditar={(p) => setEditando(p)} onChange={refrescar} />
         ) : (
-          <DetalleTab fechas={fechas} />
+          <DetalleTab fechas={fechas} esAdmin={esAdmin} />
         )}
       </div>
 
       {formFecha && (
         <PedidoForm fecha={formFecha} onClose={() => setFormFecha(null)} onSaved={() => { setFormFecha(null); refrescar(); }} />
       )}
+      {editando && (
+        <PedidoForm fecha={editando.fecha} pedido={editando} onClose={() => setEditando(null)} onSaved={() => { setEditando(null); refrescar(); }} />
+      )}
     </section>
   );
 }
 
 /* ---------------- Tabla del mes completo (estilo Excel) ---------------- */
-function PedidosMes({ fechas, pedidosPorFecha, email, onChange }: {
-  fechas: string[]; pedidosPorFecha: Record<string, Pedido[]>; email: string; onChange: () => void;
+function PedidosMes({ fechas, pedidosPorFecha, esAdmin, onEditar, onChange }: {
+  fechas: string[]; pedidosPorFecha: Record<string, Pedido[]>; esAdmin: boolean;
+  onEditar: (p: Pedido) => void; onChange: () => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   async function liberar(p: Pedido) {
@@ -143,7 +149,7 @@ function PedidosMes({ fechas, pedidosPorFecha, email, onChange }: {
         <tbody>
           {diasConPedidos.map((fecha) => (
             <FilasDia key={fecha} fecha={fecha} delDia={pedidosPorFecha[fecha]}
-              email={email} busy={busy} onLiberar={liberar} />
+              esAdmin={esAdmin} busy={busy} onLiberar={liberar} onEditar={onEditar} />
           ))}
         </tbody>
       </table>
@@ -151,9 +157,9 @@ function PedidosMes({ fechas, pedidosPorFecha, email, onChange }: {
   );
 }
 
-function FilasDia({ fecha, delDia, email, busy, onLiberar }: {
-  fecha: string; delDia: Pedido[]; email: string;
-  busy: string | null; onLiberar: (p: Pedido) => void;
+function FilasDia({ fecha, delDia, esAdmin, busy, onLiberar, onEditar }: {
+  fecha: string; delDia: Pedido[]; esAdmin: boolean;
+  busy: string | null; onLiberar: (p: Pedido) => void; onEditar: (p: Pedido) => void;
 }) {
   const celdaFecha = (idx: number) => (
     <td className={`c-fecha ${idx === 0 ? "f-first" : "f-rest"}`}>
@@ -177,10 +183,14 @@ function FilasDia({ fecha, delDia, email, busy, onLiberar }: {
           <td>{p.bajaplato_id ? <>{nombre(p.bajaplato_id)} <b>×{p.pax}</b></> : <span className="c-dash">—</span>}</td>
           <td>{p.servilleta_id ? <>{nombre(p.servilleta_id)} <b>×{p.pax}</b></> : <span className="c-dash">—</span>}</td>
           <td className="c-estado">
-            <span className="lock-badge" title={`Registrado por ${p.creado_por}`}>🔒</span>
-            {p.creado_por === email
-              ? <button className="xls-free" onClick={() => onLiberar(p)} disabled={busy === p.id}>{busy === p.id ? "…" : "Liberar"}</button>
-              : <span className="xls-owner" title={`Solo ${p.creado_por} puede modificarlo`}>{p.creado_por.split("@")[0]}</span>}
+            {esAdmin ? (
+              <>
+                <button className="xls-free" onClick={() => onEditar(p)}>Editar</button>{" "}
+                <button className="xls-free" style={{ color: "#B0413B" }} onClick={() => onLiberar(p)} disabled={busy === p.id}>{busy === p.id ? "…" : "Liberar"}</button>
+              </>
+            ) : (
+              <span className="lock-badge" title={`Registrado por ${(p.creado_por || "").split("@")[0]}`}>🔒 Bloqueado</span>
+            )}
           </td>
         </tr>
       ))}
@@ -189,7 +199,7 @@ function FilasDia({ fecha, delDia, email, busy, onLiberar }: {
 }
 
 /* ---------------- Detalle del pedido (resumen diario por fecha) ---------------- */
-function DetalleTab({ fechas }: { fechas: string[] }) {
+function DetalleTab({ fechas, esAdmin }: { fechas: string[]; esAdmin: boolean }) {
   const hoy = new Date().toISOString().split("T")[0];
   const [dia, setDia] = useState(fechas.includes(hoy) ? hoy : fechas[0]);
   const [disp, setDisp] = useState<Disponibilidad[]>([]);
@@ -254,9 +264,13 @@ function DetalleTab({ fechas }: { fechas: string[] }) {
                   <td className="c-ev">{d.articulo}</td>
                   <td className="c-num">{d.stock_base}</td>
                   <td className="c-num">
-                    <input className="limp-input" type="number" min={0} step={0.5}
-                      defaultValue={d.limpieza_min ? d.limpieza_min / 60 : 0}
-                      onBlur={(e) => { const h = Number(e.target.value) || 0; if (Math.round(h * 60) !== d.limpieza_min) cambiarLimpieza(d.id, h); }} />
+                    {esAdmin ? (
+                      <input className="limp-input" type="number" min={0} step={0.5}
+                        defaultValue={d.limpieza_min ? d.limpieza_min / 60 : 0}
+                        onBlur={(e) => { const h = Number(e.target.value) || 0; if (Math.round(h * 60) !== d.limpieza_min) cambiarLimpieza(d.id, h); }} />
+                    ) : (
+                      <span>{d.limpieza_min ? d.limpieza_min / 60 : 0}</span>
+                    )}
                   </td>
                   <td className="c-num">{d.solicitado}</td>
                   <td className="c-num"><b>{d.saldo}</b></td>
@@ -281,8 +295,18 @@ const emptyForm = (fecha: string): NuevoPedido => ({
   silla_id: "", bajaplato_id: "", servilleta_id: "",
 });
 
-function PedidoForm({ fecha, onClose, onSaved }: { fecha: string; onClose: () => void; onSaved: () => void }) {
-  const [f, setF] = useState<NuevoPedido>(emptyForm(fecha));
+const formDesdePedido = (p: Pedido): NuevoPedido => ({
+  fecha: p.fecha, ejecutiva: p.ejecutiva || "", evento: p.evento || "", salon: p.salon || "",
+  servicio: p.servicio || "Cena", pax: p.pax, hora_inicio: p.hora_inicio || "18:00", duracion_min: p.duracion_min || 300,
+  centro1_id: p.centro1_id || "", centro1_cant: p.centro1_cant, centro2_id: p.centro2_id || "", centro2_cant: p.centro2_cant,
+  mantel1_id: p.mantel1_id || "", mantel1_cant: p.mantel1_cant, mantel2_id: p.mantel2_id || "", mantel2_cant: p.mantel2_cant,
+  cubre1_id: p.cubre1_id || "", cubre1_cant: p.cubre1_cant, cubre2_id: p.cubre2_id || "", cubre2_cant: p.cubre2_cant,
+  silla_id: p.silla_id || "", bajaplato_id: p.bajaplato_id || "", servilleta_id: p.servilleta_id || "",
+});
+
+function PedidoForm({ fecha, pedido, onClose, onSaved }: { fecha: string; pedido?: Pedido; onClose: () => void; onSaved: () => void }) {
+  const editMode = !!pedido;
+  const [f, setF] = useState<NuevoPedido>(pedido ? formDesdePedido(pedido) : emptyForm(fecha));
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
   const set = (k: keyof NuevoPedido, v: string | number) => setF((s) => ({ ...s, [k]: v }));
@@ -296,9 +320,9 @@ function PedidoForm({ fecha, onClose, onSaved }: { fecha: string; onClose: () =>
     if (!f.hora_inicio) { setErr("Ingrese la hora de inicio."); return; }
     if (!(f.duracion_min >= 30)) { setErr("Ingrese la duración del evento (mínimo 0.5 horas)."); return; }
     setSaving(true);
-    const r = await crearPedido(f);
+    const r = editMode ? await actualizarPedido(pedido!.id, f) : await crearPedido(f);
     setSaving(false);
-    if (r.ok) onSaved(); else setErr(r.error || "No se pudo registrar el pedido.");
+    if (r.ok) onSaved(); else setErr(r.error || "No se pudo guardar el pedido.");
   }
 
   const selDiseno = (catKey: typeof CATS_DISENO[number], n: 1 | 2) => {
@@ -320,7 +344,7 @@ function PedidoForm({ fecha, onClose, onSaved }: { fecha: string; onClose: () =>
     <div className="modal-bg open" onClick={(e) => { if ((e.target as HTMLElement).className === "modal-bg open") onClose(); }}>
       <div className="modal">
         <div className="modal-head">
-          <h3>Nuevo pedido · <span style={{ textTransform: "capitalize" }}>{fmtFechaLarga(f.fecha)}</span></h3>
+          <h3>{editMode ? "Editar pedido" : "Nuevo pedido"} · <span style={{ textTransform: "capitalize" }}>{fmtFechaLarga(f.fecha)}</span></h3>
           <button className="close-x" onClick={onClose}>×</button>
         </div>
         <div className="modal-body">
@@ -372,7 +396,7 @@ function PedidoForm({ fecha, onClose, onSaved }: { fecha: string; onClose: () =>
         </div>
         <div className="modal-foot">
           <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>
-          <button className="btn btn-primary" onClick={guardar} disabled={saving}>{saving ? "Registrando…" : "Registrar y bloquear"}</button>
+          <button className="btn btn-primary" onClick={guardar} disabled={saving}>{saving ? "Guardando…" : editMode ? "Guardar cambios" : "Registrar y bloquear"}</button>
         </div>
       </div>
     </div>

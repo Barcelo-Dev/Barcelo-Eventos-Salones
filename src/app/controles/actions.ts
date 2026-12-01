@@ -43,6 +43,18 @@ export async function crearPedido(input: NuevoPedido) {
   }
 }
 
+export async function actualizarPedido(id: string, input: NuevoPedido) {
+  try {
+    const { supabase } = await requireUser();
+    const { data, error } = await supabase.rpc("actualizar_pedido", { p_id: id, p: input });
+    if (error) return { ok: false as const, error: error.message };
+    revalidatePath("/controles");
+    return { ok: true as const, pedido: data as Pedido };
+  } catch (e: any) {
+    return { ok: false as const, error: e.message ?? "Error al editar el pedido" };
+  }
+}
+
 export async function actualizarLimpieza(id: string, limpieza_min: number) {
   try {
     const { supabase } = await requireUser();
