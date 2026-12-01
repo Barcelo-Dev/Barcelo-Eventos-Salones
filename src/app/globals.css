@@ -400,8 +400,9 @@
 .salon-thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
 .salon-thumbs img{width:100%;height:64px;object-fit:cover;border-radius:8px;display:block;cursor:pointer;border:1px solid var(--line)}
 .hint-auto{color:var(--teal-d);font-weight:600;font-size:12.5px}
-
 /* ===================== MÓDULO CONTROLES ===================== */
+
+.wrap-wide{max-width:1500px}
 .ctrl-dates{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 18px}
 .ctrl-date{width:40px;height:40px;border:1px solid var(--line);background:var(--paper);border-radius:10px;font-family:var(--sans);font-weight:700;font-size:15px;color:var(--ink-soft);cursor:pointer;transition:.15s}
 .ctrl-date:hover{border-color:var(--teal);color:var(--teal-d)}
@@ -410,37 +411,51 @@
 .ctrl-datehead h3{font-family:var(--serif);font-size:24px;margin:0}
 .ctrl-count{color:var(--muted);font-size:14px;flex:1}
 
-.ctrl-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;margin-top:22px}
-.ctrl-card{border:1px solid var(--line);border-radius:14px;background:var(--paper);overflow:hidden;display:flex;flex-direction:column}
-.ctrl-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:16px 18px;background:var(--ivory);border-bottom:1px solid var(--line)}
-.ctrl-card-head b{display:block;font-family:var(--serif);font-size:17px}
-.ctrl-sub{display:block;color:var(--muted);font-size:12.5px;margin-top:3px}
-.lock-badge{flex-shrink:0;font-size:11px;font-weight:700;color:var(--navy);background:var(--sky);border-radius:20px;padding:4px 10px;white-space:nowrap}
-.ctrl-card-body{padding:14px 18px;flex:1}
-.ctrl-meta,.ctrl-item{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:4px 0;border-bottom:1px dashed var(--line)}
-.ctrl-meta span,.ctrl-item span{color:var(--muted)}
-.ctrl-item b{color:var(--teal-d)}
-.ctrl-card-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 18px;border-top:1px solid var(--line)}
-.ctrl-card-foot small{color:var(--muted);font-size:12px}
-.locked-note{font-style:italic}
+/* ---- Tabla estilo Excel ---- */
+.xls-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;margin-top:20px}
+.xls-table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}
+.xls-table th{background:var(--teal-d);color:#fff;font-family:var(--sans);font-weight:700;font-size:11.5px;text-transform:uppercase;letter-spacing:.03em;padding:10px 12px;text-align:left;position:sticky;top:0}
+.xls-table td{padding:9px 12px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);color:var(--ink-soft)}
+.xls-table td.c-num{text-align:right;font-variant-numeric:tabular-nums}
+.xls-table td.c-fecha{font-weight:600;color:var(--navy);background:var(--sky)}
+.xls-table td.c-ev{font-weight:600;color:var(--ink)}
+.xls-lock{background:var(--paper)}
+.xls-lock:hover{background:var(--ivory)}
+.xls-empty{cursor:pointer}
+.xls-empty td{height:38px;background:repeating-linear-gradient(45deg,transparent,transparent 8px,rgba(21,127,159,.03) 8px,rgba(21,127,159,.03) 16px)}
+.xls-empty:hover td{background:var(--sky)}
+.xls-add{color:var(--teal-d);font-weight:700;font-size:12px}
+.c-estado{display:flex;align-items:center;gap:8px}
+.lock-badge{font-size:13px}
+.xls-free{border:1px solid var(--line);background:var(--paper);color:var(--navy);border-radius:7px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;font-family:var(--sans)}
+.xls-free:hover{border-color:var(--teal);color:var(--teal-d)}
+.xls-owner{font-size:11.5px;color:var(--muted);font-style:italic}
 
-.ctrl-cat{font-family:var(--serif);font-size:18px;margin:0 0 12px;color:var(--ink)}
-.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
-.inv-chip{border:1px solid var(--line);border-left-width:4px;border-radius:10px;padding:10px 12px;background:var(--paper)}
-.inv-chip.ok{border-left-color:var(--ok)}
-.inv-chip.warn{border-left-color:#C98A2B}
-.inv-chip.bad{border-left-color:#B0413B;background:#FCF3F2}
-.inv-art{display:block;font-size:13px;color:var(--ink);font-weight:600}
-.inv-num{display:block;font-size:13px;color:var(--muted);margin-top:3px}
-.inv-num b{font-size:17px;color:var(--ink)}
-.inv-chip.ok .inv-num b{color:var(--ok)}
-.inv-chip.warn .inv-num b{color:#C98A2B}
-.inv-chip.bad .inv-num b{color:#B0413B}
-.inv-sol{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+/* ---- Detalle del pedido (resumen diario) ---- */
+.det-box{margin-top:20px}
+.det-head{background:var(--charcoal);color:#fff;border-radius:12px 12px 0 0;padding:16px 20px}
+.det-head h3{font-family:var(--serif);font-size:22px;margin:0 0 3px}
+.det-head span{font-size:12.5px;color:rgba(255,255,255,.75)}
+.det-legend{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 16px;border:1px solid var(--line);border-top:none;background:var(--paper)}
+.det-legend .lg{font-size:12px;font-weight:700;padding:5px 12px;border-radius:20px}
+.det-legend .lg.bad{background:#FADBD8;color:#A23A32}
+.det-legend .lg.warn{background:#FCF0D2;color:#9A6B16}
+.det-legend .lg.ok{background:#D6EFE4;color:#1E7A5A}
+.det-fecha{margin-left:auto;font-size:13.5px;color:var(--ink-soft)}
+.det-box .xls-wrap{margin-top:0;border-radius:0 0 12px 12px}
+.det-table td.c-ev{white-space:normal}
+.det-ok td{background:#fff}
+.det-warn td{background:#FEFBF2}
+.det-warn td.c-num:nth-child(5) b{color:#9A6B16}
+.det-bad td{background:#FDF4F3}
+.det-bad td.c-num:nth-child(5) b{color:#B0413B}
+.det-ok td.c-num:nth-child(5) b{color:#1E7A5A}
 
+/* ---- Formulario ---- */
 .form-hint{font-size:13px;color:var(--muted);margin:18px 0 10px;padding-top:12px;border-top:1px dashed var(--line)}
 .diseno-cat{display:flex;gap:12px;align-items:flex-start;margin-bottom:12px;flex-wrap:wrap}
 .diseno-lab{min-width:120px;font-size:13.5px;font-weight:600;color:var(--ink-soft);padding-top:12px}
 .diseno-rows{flex:1;min-width:240px;display:flex;flex-direction:column;gap:8px}
 .row-diseno{display:grid;grid-template-columns:1fr 90px;gap:8px}
 .row-diseno select,.row-diseno input{padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-family:var(--sans);font-size:14px}
+
