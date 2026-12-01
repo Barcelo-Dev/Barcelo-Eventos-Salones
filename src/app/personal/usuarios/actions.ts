@@ -1,7 +1,7 @@
 "use server";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { emailDeUsuario } from "@/lib/auth";
+import { emailDeUsuario, DOMINIO_USUARIOS, APP_ID } from "@/lib/auth";
 
 async function requireAdmin() {
   const s = getSupabaseServer();
@@ -16,8 +16,12 @@ export type UsuarioRow = { id: string; usuario: string; nombre: string; rol: "ad
 export async function listarUsuarios(): Promise<UsuarioRow[]> {
   await requireAdmin();
   const admin = getSupabaseAdmin();
-  const { data } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
-  return (data?.users || []).map((u) => ({
+  const { data } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+  // La base se comparte con otro proyecto: mostrar solo los usuarios de esta app
+  // (etiquetados con app=APP_ID) o los que usan el dominio interno de esta app.
+  const esDeEstaApp = (u: any) =>
+    (u.app_metadata as any)?.app === APP_ID || (u.email || "").endsWith(`@${DOMINIO_USUARIOS}`);
+  return (data?.users || []).filter(esDeEstaApp).map((u) => ({
     id: u.id,
     usuario: (u.app_metadata as any)?.usuario || (u.email || "").split("@")[0],
     nombre: (u.user_metadata as any)?.nombre || "",
@@ -36,7 +40,7 @@ export async function crearUsuario(input: { usuario: string; nombre: string; pas
     const rol = input.rol === "admin" ? "admin" : "normal";
     const { error } = await admin.auth.admin.createUser({
       email: emailDeUsuario(usuario), password: input.password, email_confirm: true,
-      app_metadata: { rol, usuario }, user_metadata: { nombre: input.nombre.trim() },
+      app_metadata: { rol, usuario, app: APP_ID }, user_metadata: { nombre: input.nombre.trim() },
     });
     if (error) return { ok: false as const, error: /already|registered|exists/i.test(error.message) ? "Ese usuario ya existe." : error.message };
     return { ok: true as const };
@@ -49,7 +53,7 @@ export async function cambiarRol(id: string, rol: string) {
     const admin = getSupabaseAdmin();
     const { data: u } = await admin.auth.admin.getUserById(id);
     const usuario = (u?.user?.app_metadata as any)?.usuario || (u?.user?.email || "").split("@")[0];
-    const { error } = await admin.auth.admin.updateUserById(id, { app_metadata: { rol: rol === "admin" ? "admin" : "normal", usuario } });
+    const { error } = await admin.auth.admin.updateUserById(id, { app_metadata: { rol: rol === "admin" ? "admin" : "normal", usuario, app: APP_ID } });
     if (error) return { ok: false as const, error: error.message };
     return { ok: true as const };
   } catch (e: any) { return { ok: false as const, error: e.message ?? "Error al cambiar el rol" }; }
