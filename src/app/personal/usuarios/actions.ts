@@ -47,6 +47,29 @@ export async function crearUsuario(input: { usuario: string; nombre: string; pas
   } catch (e: any) { return { ok: false as const, error: e.message ?? "Error al crear el usuario" }; }
 }
 
+export async function actualizarUsuario(id: string, input: { usuario: string; nombre: string; rol: string; password?: string }) {
+  try {
+    const me = await requireAdmin();
+    const usuario = input.usuario.trim().toLowerCase();
+    if (!/^[a-z0-9._-]{3,}$/.test(usuario)) return { ok: false as const, error: "El usuario debe tener al menos 3 caracteres (letras, números, punto, guion)." };
+    const rol = input.rol === "admin" ? "admin" : "normal";
+    if (me.id === id && rol !== "admin") return { ok: false as const, error: "No puedes quitarte a ti mismo el rol de administrador." };
+    if (input.password && input.password.length < 6) return { ok: false as const, error: "La contraseña debe tener al menos 6 caracteres." };
+
+    const admin = getSupabaseAdmin();
+    const { data: cur } = await admin.auth.admin.getUserById(id);
+    const payload: any = {
+      email: emailDeUsuario(usuario), email_confirm: true,
+      app_metadata: { ...(cur?.user?.app_metadata || {}), rol, usuario, app: APP_ID },
+      user_metadata: { ...(cur?.user?.user_metadata || {}), nombre: input.nombre.trim() },
+    };
+    if (input.password) payload.password = input.password;
+    const { error } = await admin.auth.admin.updateUserById(id, payload);
+    if (error) return { ok: false as const, error: /already|registered|exists/i.test(error.message) ? "Ese usuario ya existe." : error.message };
+    return { ok: true as const };
+  } catch (e: any) { return { ok: false as const, error: e.message ?? "Error al actualizar el usuario" }; }
+}
+
 export async function cambiarRol(id: string, rol: string) {
   try {
     await requireAdmin();
