@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { listarUsuarios, crearUsuario, actualizarUsuario, eliminarUsuario, type UsuarioRow } from "@/app/personal/usuarios/actions";
+import PasswordInput from "@/components/PasswordInput";
 
 const ROL_LABEL: Record<string, string> = { admin: "Administrador", normal: "Usuario normal" };
 
@@ -85,7 +86,7 @@ function UsuarioForm({ usuario: edit, onClose, onSaved }: { usuario?: UsuarioRow
           <div className="form-grid">
             <div className="field"><label>Usuario <span className="req">*</span></label><input value={usuario} onChange={(e) => setUsuario(e.target.value)} placeholder="Ej. Usuario" autoComplete="off" /></div>
             <div className="field"><label>Nombre</label><input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej. Aury González" /></div>
-            <div className="field"><label>Contraseña {editMode ? "" : <span className="req">*</span>}</label><input type="text" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={editMode ? "Dejar en blanco para no cambiar" : "Mínimo 6 caracteres"} autoComplete="new-password" /></div>
+            <div className="field"><label>Contraseña {editMode ? "" : <span className="req">*</span>}</label><PasswordInput value={password} onChange={setPassword} placeholder={editMode ? "Dejar en blanco para no cambiar" : "Mínimo 6 caracteres"} autoComplete="new-password" /></div>
             <div className="field"><label>Rol</label>
               <select value={rol} onChange={(e) => setRol(e.target.value)}>
                 <option value="normal">Usuario normal</option>

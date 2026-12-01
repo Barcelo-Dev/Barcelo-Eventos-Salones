@@ -477,3 +477,9 @@
 .limp-input{width:72px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-family:var(--sans);font-size:13px;text-align:right}
 .limp-input:focus{outline:none;border-color:var(--teal)}
 .det-table col.cw1{width:13%}.det-table col.cw2{width:34%}.det-table col.cwlimp{width:13%}
+
+/* Campo de contraseña con ojito */
+.pw-wrap{position:relative}
+.pw-wrap input{width:100%;padding-right:42px}
+.pw-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--muted);padding:6px;display:flex;align-items:center;border-radius:8px}
+.pw-eye:hover{color:var(--teal-d);background:var(--ivory)}
