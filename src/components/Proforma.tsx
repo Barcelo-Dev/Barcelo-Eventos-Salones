@@ -41,7 +41,7 @@ export default function Proforma({ q }: { q: Cotizacion }) {
         <table className="pf-table">
           <thead><tr><th>Concepto</th><th className="r">Cant.</th><th className="r">P. unitario</th><th className="r">Importe</th></tr></thead>
           <tbody>
-            {q.lineas.map((l, i) => (
+            {(q.lineas || []).map((l, i) => (
               <tr key={i}><td>{l.desc}</td><td className="r">{l.cant}</td><td className="r">{money(l.precio)}</td><td className="r">{money(l.cant * l.precio)}</td></tr>
             ))}
           </tbody>

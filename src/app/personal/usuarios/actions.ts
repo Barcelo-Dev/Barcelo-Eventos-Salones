@@ -69,7 +69,8 @@ export async function actualizarUsuario(id: string, input: { usuario: string; no
     if (input.password) payload.password = input.password;
     const { error } = await admin.auth.admin.updateUserById(id, payload);
     if (error) return { ok: false as const, error: /already|registered|exists/i.test(error.message) ? "Ese usuario ya existe." : error.message };
-    return { ok: true as const };
+    // Si el admin editó su propia cuenta, su sesión queda invalidada: hay que volver a entrar.
+    return { ok: true as const, esPropio: me.id === id };
   } catch (e: any) { return { ok: false as const, error: e.message ?? "Error al actualizar el usuario" }; }
 }
 

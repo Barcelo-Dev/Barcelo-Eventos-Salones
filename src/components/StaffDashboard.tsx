@@ -28,7 +28,7 @@ function Donut({ data }: { data: { label: string; value: number; color: string }
   );
 }
 
-export default function StaffDashboard({ initialQuotes, visitas, email, rol }: { initialQuotes: Cotizacion[]; visitas: Visita[]; email: string; rol?: string }) {
+export default function StaffDashboard({ initialQuotes = [], visitas = [], email, rol }: { initialQuotes?: Cotizacion[]; visitas?: Visita[]; email: string; rol?: string }) {
   const router = useRouter();
   const [tab, setTab] = useState<"resumen" | "cotizaciones">("resumen");
   const [editing, setEditing] = useState<Cotizacion | null>(null);
@@ -185,7 +185,7 @@ export default function StaffDashboard({ initialQuotes, visitas, email, rol }: {
 }
 
 function Editor({ quote, email, onClose, onSaved }: { quote: Cotizacion; email: string; onClose: () => void; onSaved: () => void }) {
-  const [lineas, setLineas] = useState<LineItem[]>(quote.lineas.length ? quote.lineas : [{ desc: "", cant: 1, precio: 0 }]);
+  const [lineas, setLineas] = useState<LineItem[]>(quote.lineas && quote.lineas.length ? quote.lineas : [{ desc: "", cant: 1, precio: 0 }]);
   const [descuento, setDescuento] = useState(String(quote.descuento || 0));
   const [status, setStatus] = useState<Estado>(quote.status);
   const [respuesta, setRespuesta] = useState(quote.respuesta || "");

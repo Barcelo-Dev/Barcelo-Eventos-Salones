@@ -176,7 +176,7 @@ function FilasDia({ fecha, delDia, esAdmin, busy, onLiberar, onEditar }: {
   );
   return (
     <>
-      {delDia.map((p, idx) => (
+      {(delDia || []).map((p, idx) => (
         <tr key={p.id} className={`xls-lock ${idx === 0 ? "day-start" : ""}`}>
           {celdaFecha(idx)}
           <td>{p.ejecutiva || "—"}</td>

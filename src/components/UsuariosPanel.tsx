@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { listarUsuarios, crearUsuario, actualizarUsuario, eliminarUsuario, type UsuarioRow } from "@/app/personal/usuarios/actions";
 import PasswordInput from "@/components/PasswordInput";
+import { getSupabaseBrowser } from "@/lib/supabase/client";
 
 const ROL_LABEL: Record<string, string> = { admin: "Administrador", normal: "Usuario normal" };
 
@@ -80,6 +81,13 @@ function UsuarioForm({ usuario: edit, onClose, onSaved }: { usuario?: UsuarioRow
     const r = editMode
       ? await actualizarUsuario(edit!.id, { usuario, nombre, rol, password: password || undefined })
       : await crearUsuario({ usuario, nombre, password, rol });
+    if (r.ok && (r as any).esPropio) {
+      // Editaste tu propia cuenta: Supabase invalida la sesión. Hay que volver a entrar.
+      alert("Tu usuario se actualizó. Por seguridad, inicia sesión de nuevo.");
+      await getSupabaseBrowser().auth.signOut().catch(() => {});
+      window.location.href = "/personal/login";
+      return;
+    }
     setSaving(false);
     if (r.ok) onSaved(); else setErr(r.error || "No se pudo guardar el usuario.");
   }
