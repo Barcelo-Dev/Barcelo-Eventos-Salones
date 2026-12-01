@@ -483,3 +483,37 @@
 .pw-wrap input{width:100%;padding-right:42px}
 .pw-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--muted);padding:6px;display:flex;align-items:center;border-radius:8px}
 .pw-eye:hover{color:var(--teal-d);background:var(--ivory)}
+
+/* ===================== REPORTE DE EVENTOS ===================== */
+.modal-rep{max-width:820px;width:92vw}
+.reporte{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.rep-head{display:flex;align-items:center;gap:18px;background:var(--charcoal);color:#fff;padding:22px 26px}
+.rep-head img{height:52px;display:block}
+.rep-head-t h2{font-family:var(--serif);font-size:24px;margin:2px 0}
+.rep-head-t .eyebrow{color:rgba(255,255,255,.8)}
+.rep-head-t span{font-size:12.5px;color:rgba(255,255,255,.7)}
+.rep-vacio{padding:40px;text-align:center;color:var(--muted)}
+.rep-event{padding:20px 26px;border-bottom:1px solid var(--line);break-inside:avoid}
+.rep-event-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border-bottom:2px solid var(--teal);padding-bottom:8px;margin-bottom:12px}
+.rep-event-head h3{font-family:var(--serif);font-size:20px;margin:0;color:var(--ink)}
+.rep-horario{font-weight:700;color:var(--teal-d);font-size:15px;white-space:nowrap}
+.rep-meta{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+.rep-meta div{font-size:14px;color:var(--ink)}
+.rep-meta span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:2px}
+.rep-items-t{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:8px}
+.rep-sinitems{font-size:13px;color:var(--muted);font-style:italic}
+.rep-items{width:100%;border-collapse:collapse;font-size:13.5px}
+.rep-items th{text-align:left;background:var(--sky);color:var(--navy);font-size:11px;text-transform:uppercase;letter-spacing:.03em;padding:7px 10px}
+.rep-items th.r,.rep-items td.r{text-align:right}
+.rep-items td{padding:7px 10px;border-bottom:1px solid var(--line)}
+.rep-foot{padding:16px 26px;font-size:12px;color:var(--muted);text-align:center}
+
+/* Impresión: exportar a PDF solo el reporte */
+@media print {
+  body * { visibility: hidden !important; }
+  #reporte-print, #reporte-print * { visibility: visible !important; }
+  #reporte-print { position: absolute; left: 0; top: 0; width: 100%; border: none; border-radius: 0; }
+  #reporte-print .rep-head { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .no-print { display: none !important; }
+  @page { margin: 12mm; }
+}

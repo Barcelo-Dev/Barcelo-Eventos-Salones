@@ -10,11 +10,11 @@ function celdaDiseno(pares: Par[]) {
   return <>{items.map((p, i) => <div key={i} className="d-line">{ARTICULO_NOMBRE[p.id!] ?? p.id} <b>×{p.cant}</b></div>)}</>;
 }
 import type { Pedido, Disponibilidad, NuevoPedido } from "@/lib/controles-types";
-import { listarPedidosRango, disponibilidadFecha, crearPedido, actualizarPedido, liberarPedido, actualizarExistencia } from "@/app/controles/actions";
+import { listarPedidos, listarPedidosRango, disponibilidadFecha, crearPedido, actualizarPedido, liberarPedido, actualizarExistencia } from "@/app/controles/actions";
 
 // Horas en formato 24h (HH:MM)
 const hhmm = (t: string | null | undefined) => (t || "").slice(0, 5);
-const toMin = (t: string) => { const [h, m] = hhmm(t).split(":").map(Number); return (h || 0) * 60 + (m || 0); };
+const toMin = (t: string | null | undefined) => { const [h, m] = hhmm(t).split(":").map(Number); return (h || 0) * 60 + (m || 0); };
 const fromMin = (min: number) => { const x = ((Math.round(min) % 1440) + 1440) % 1440; return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`; };
 const durEntre = (ini: string, fin: string) => { let d = toMin(fin) - toMin(ini); if (d <= 0) d += 1440; return d; };
 
@@ -44,6 +44,18 @@ const diaSemana = (s: string) => new Date(s + "T00:00").toLocaleDateString("es-G
 const CATS_DISENO = ["centro", "mantel", "cubremantel"] as const;
 const CATS_PAX = ["silla", "bajaplato", "servilleta"] as const;
 const nombre = (id: string | null) => (id ? ARTICULO_NOMBRE[id] ?? id : "—");
+const fechaLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+// Lista consolidada de artículos (con cantidades) que lleva un pedido
+function itemsDePedido(p: Pedido) {
+  const arr: { cat: string; nombre: string; cant: number }[] = [];
+  const add = (cat: string, id: string | null, cant: number) => { if (id && cant > 0) arr.push({ cat: CAT_LABEL[cat], nombre: nombre(id), cant }); };
+  add("centro", p.centro1_id, p.centro1_cant); add("centro", p.centro2_id, p.centro2_cant);
+  add("mantel", p.mantel1_id, p.mantel1_cant); add("mantel", p.mantel2_id, p.mantel2_cant);
+  add("cubremantel", p.cubre1_id, p.cubre1_cant); add("cubremantel", p.cubre2_id, p.cubre2_cant);
+  add("silla", p.silla_id, p.pax); add("bajaplato", p.bajaplato_id, p.pax); add("servilleta", p.servilleta_id, p.pax);
+  return arr;
+}
 
 export default function ControlesPanel({ email, rol }: { email: string; rol?: string }) {
   const esAdmin = rol === "admin";
@@ -55,6 +67,7 @@ export default function ControlesPanel({ email, rol }: { email: string; rol?: st
   const [loading, setLoading] = useState(true);
   const [formFecha, setFormFecha] = useState<string | null>(null);
   const [editando, setEditando] = useState<Pedido | null>(null);
+  const [showReporte, setShowReporte] = useState(false);
   const [tab, setTab] = useState<"pedidos" | "detalle">("pedidos");
 
   const fechas = useMemo(() => fechasDelMes(anio, mes), [anio, mes]);
@@ -94,7 +107,10 @@ export default function ControlesPanel({ email, rol }: { email: string; rol?: st
             {ANIOS.map((a) => <option key={a} value={a}>{a}</option>)}
           </select>
           <span className="ctrl-count">{pedidos.length} pedido{pedidos.length === 1 ? "" : "s"} en {MESES[mes]} {anio}</span>
-          <button className="btn btn-primary btn-sm" style={{ marginLeft: "auto" }} onClick={() => setFormFecha(fechaInicialForm)}>+ Nuevo pedido</button>
+          <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+            <button className="btn btn-brass btn-sm" onClick={() => setShowReporte(true)}>Generar reporte</button>
+            <button className="btn btn-primary btn-sm" onClick={() => setFormFecha(fechaInicialForm)}>+ Nuevo pedido</button>
+          </div>
         </div>
 
         <div className="tabs" style={{ marginTop: 6 }}>
@@ -115,7 +131,85 @@ export default function ControlesPanel({ email, rol }: { email: string; rol?: st
       {editando && (
         <PedidoForm fecha={editando.fecha} pedido={editando} onClose={() => setEditando(null)} onSaved={() => { setEditando(null); refrescar(); }} />
       )}
+      {showReporte && <ReporteModal onClose={() => setShowReporte(false)} />}
     </section>
+  );
+}
+
+/* ---------------- Reporte de eventos de mañana (vista previa + PDF) ---------------- */
+function ReporteModal({ onClose }: { onClose: () => void }) {
+  const manana = useMemo(() => { const d = new Date(); d.setDate(d.getDate() + 1); return fechaLocal(d); }, []);
+  const [pedidos, setPedidos] = useState<Pedido[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let vivo = true;
+    listarPedidos(manana).then((p) => { if (vivo) { setPedidos(p); setLoading(false); } });
+    return () => { vivo = false; };
+  }, [manana]);
+
+  const generado = new Date().toLocaleString("es-GT", { day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+  return (
+    <div className="modal-bg open" onClick={(e) => { if ((e.target as HTMLElement).className === "modal-bg open") onClose(); }}>
+      <div className="modal modal-rep">
+        <div className="modal-head no-print">
+          <h3>Reporte de eventos · mañana</h3>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <button className="btn btn-primary btn-sm" onClick={() => window.print()} disabled={loading}>Exportar a PDF</button>
+            <button className="close-x" onClick={onClose}>×</button>
+          </div>
+        </div>
+        <div className="modal-body" style={{ background: "var(--ivory)" }}>
+          {loading ? <div className="empty">Cargando…</div> : (
+            <div id="reporte-print" className="reporte">
+              <div className="rep-head">
+                <img src="/assets/logo-blanco.png" alt="Barceló Guatemala City" />
+                <div className="rep-head-t">
+                  <div className="eyebrow">Reporte de eventos</div>
+                  <h2 style={{ textTransform: "capitalize" }}>{fmtFechaLarga(manana)}</h2>
+                  <span>Hotel Barceló Guatemala City · Departamento Comercial · Banquetes</span>
+                </div>
+              </div>
+
+              {pedidos.length === 0 ? (
+                <p className="rep-vacio">No hay eventos programados para mañana.</p>
+              ) : pedidos.map((p) => {
+                const items = itemsDePedido(p);
+                const fin = fromMin(toMin(p.hora_inicio) + (p.duracion_min || 0));
+                return (
+                  <div className="rep-event" key={p.id}>
+                    <div className="rep-event-head">
+                      <h3>{p.evento || "Evento sin nombre"}</h3>
+                      <span className="rep-horario">{p.hora_inicio ? `${hhmm(p.hora_inicio)} – ${fin}` : "—"}</span>
+                    </div>
+                    <div className="rep-meta">
+                      <div><span>Salón</span>{p.salon || "—"}</div>
+                      <div><span>Servicio</span>{p.servicio || "—"}</div>
+                      <div><span>Personas</span>{p.pax} pax</div>
+                      <div><span>Ejecutiva</span>{p.ejecutiva || "—"}</div>
+                    </div>
+                    <div className="rep-items-t">Mobiliario y mantelería a preparar</div>
+                    {items.length === 0 ? <p className="rep-sinitems">Sin artículos registrados.</p> : (
+                      <table className="rep-items">
+                        <thead><tr><th>Categoría</th><th>Artículo</th><th className="r">Cantidad</th></tr></thead>
+                        <tbody>
+                          {items.map((it, i) => (
+                            <tr key={i}><td>{it.cat}</td><td>{it.nombre}</td><td className="r">{it.cant}</td></tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                );
+              })}
+
+              <div className="rep-foot">Generado el {generado} · Barceló Eventos &amp; Salones</div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
