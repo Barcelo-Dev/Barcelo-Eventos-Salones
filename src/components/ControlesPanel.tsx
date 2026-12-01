@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { EJECUTIVAS, SALONES_CTRL, SERVICIOS, CATALOGO, ARTICULO_NOMBRE, CAT_LABEL, FECHAS, MES_LABEL, semaforo } from "@/lib/controles";
+import { EJECUTIVAS, SALONES_CTRL, SERVICIOS, CATALOGO, ARTICULO_NOMBRE, CAT_LABEL, MESES, ANIO_ACTUAL, fechasDelMes, semaforo } from "@/lib/controles";
 import type { Pedido, Disponibilidad, NuevoPedido } from "@/lib/controles-types";
-import { listarPedidos, disponibilidadFecha, crearPedido, liberarPedido } from "@/app/controles/actions";
+import { listarPedidosRango, disponibilidadFecha, crearPedido, liberarPedido } from "@/app/controles/actions";
 
 const fmtFechaLarga = (s: string) =>
   new Date(s + "T00:00").toLocaleDateString("es-GT", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
@@ -10,75 +10,80 @@ const fmtFechaCorta = (s: string) => {
   const d = new Date(s + "T00:00");
   return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
 };
-const hoy = new Date().toISOString().split("T")[0];
-const fechaInicial = FECHAS.includes(hoy) ? hoy : FECHAS[0];
+const diaSemana = (s: string) => new Date(s + "T00:00").toLocaleDateString("es-GT", { weekday: "short" });
 
 const CATS_DISENO = ["centro", "mantel", "cubremantel"] as const;
 const CATS_PAX = ["silla", "bajaplato", "servilleta"] as const;
 const nombre = (id: string | null) => (id ? ARTICULO_NOMBRE[id] ?? id : "—");
 
 export default function ControlesPanel({ email }: { email: string }) {
-  const [fecha, setFecha] = useState(fechaInicial);
+  const now = new Date();
+  const [mes, setMes] = useState(now.getMonth());
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
-  const [disp, setDisp] = useState<Disponibilidad[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
+  const [formFecha, setFormFecha] = useState<string | null>(null);
   const [tab, setTab] = useState<"pedidos" | "detalle">("pedidos");
 
-  async function refrescar(f = fecha) {
+  const fechas = useMemo(() => fechasDelMes(ANIO_ACTUAL, mes), [mes]);
+
+  async function refrescar() {
     setLoading(true);
-    const [p, d] = await Promise.all([listarPedidos(f), disponibilidadFecha(f)]);
-    setPedidos(p); setDisp(d); setLoading(false);
+    const data = await listarPedidosRango(fechas[0], fechas[fechas.length - 1]);
+    setPedidos(data); setLoading(false);
   }
-  useEffect(() => { refrescar(fecha); /* eslint-disable-next-line */ }, [fecha]);
+  useEffect(() => { refrescar(); /* eslint-disable-next-line */ }, [mes]);
+
+  const pedidosPorFecha = useMemo(() => {
+    const g: Record<string, Pedido[]> = {};
+    pedidos.forEach((p) => { (g[p.fecha] ||= []).push(p); });
+    return g;
+  }, [pedidos]);
 
   return (
     <section className="section">
-      <div className="wrap wrap-wide">
+      <div className="wrap wrap-xwide">
         <div className="staff-bar">
           <div>
-            <div className="eyebrow">Controles · {MES_LABEL} · {email}</div>
+            <div className="eyebrow">Controles · {email}</div>
             <h2 style={{ fontSize: 34 }}>Control de pedidos de banquetes</h2>
           </div>
           <a className="btn btn-ghost" href="/personal">← Panel</a>
         </div>
 
-        {/* Selector de fecha */}
-        <div className="ctrl-dates">
-          {FECHAS.map((f) => (
-            <button key={f} className={`ctrl-date ${f === fecha ? "active" : ""}`} onClick={() => setFecha(f)}>{Number(f.split("-")[2])}</button>
-          ))}
-        </div>
-        <div className="ctrl-datehead">
-          <h3 style={{ textTransform: "capitalize" }}>{fmtFechaLarga(fecha)}</h3>
-          <span className="ctrl-count">{pedidos.length} pedido{pedidos.length === 1 ? "" : "s"}</span>
-          <button className="btn btn-primary btn-sm" onClick={() => setShowForm(true)}>+ Nuevo pedido</button>
+        <div className="ctrl-monthbar">
+          <label>Mes</label>
+          <select value={mes} onChange={(e) => setMes(Number(e.target.value))}>
+            {MESES.map((m, i) => <option key={i} value={i}>{m} {ANIO_ACTUAL}</option>)}
+          </select>
+          <span className="ctrl-count">{pedidos.length} pedido{pedidos.length === 1 ? "" : "s"} en {MESES[mes]}</span>
         </div>
 
-        <div className="tabs" style={{ marginTop: 18 }}>
+        <div className="tabs" style={{ marginTop: 6 }}>
           <button className={`tab ${tab === "pedidos" ? "active" : ""}`} onClick={() => setTab("pedidos")}>Pedidos</button>
           <button className={`tab ${tab === "detalle" ? "active" : ""}`} onClick={() => setTab("detalle")}>Detalle del pedido</button>
         </div>
 
         {loading ? <div className="empty">Cargando…</div> : tab === "pedidos" ? (
-          <PedidosTabla pedidos={pedidos} email={email} fecha={fecha} onNuevo={() => setShowForm(true)} onChange={() => refrescar()} />
+          <PedidosMes fechas={fechas} pedidosPorFecha={pedidosPorFecha} email={email}
+            onNuevo={(f) => setFormFecha(f)} onChange={refrescar} />
         ) : (
-          <DetalleTabla disp={disp} fecha={fecha} />
+          <DetalleTab fechas={fechas} />
         )}
       </div>
 
-      {showForm && (
-        <PedidoForm fecha={fecha} onClose={() => setShowForm(false)} onSaved={() => { setShowForm(false); refrescar(); }} />
+      {formFecha && (
+        <PedidoForm fecha={formFecha} onClose={() => setFormFecha(null)} onSaved={() => { setFormFecha(null); refrescar(); }} />
       )}
     </section>
   );
 }
 
-/* ---------------- Tabla de Pedidos (estilo Excel) ---------------- */
-function PedidosTabla({ pedidos, email, fecha, onNuevo, onChange }: { pedidos: Pedido[]; email: string; fecha: string; onNuevo: () => void; onChange: () => void }) {
+/* ---------------- Tabla del mes completo (estilo Excel) ---------------- */
+function PedidosMes({ fechas, pedidosPorFecha, email, onNuevo, onChange }: {
+  fechas: string[]; pedidosPorFecha: Record<string, Pedido[]>; email: string;
+  onNuevo: (f: string) => void; onChange: () => void;
+}) {
   const [busy, setBusy] = useState<string | null>(null);
-  const vacias = Math.max(0, 5 - pedidos.length); // mantiene los 5 espacios de captura del Excel
-
   async function liberar(p: Pedido) {
     if (!confirm(`¿Liberar el pedido "${p.evento || "sin nombre"}"? Devuelve las piezas al inventario del día.`)) return;
     setBusy(p.id);
@@ -100,80 +105,128 @@ function PedidosTabla({ pedidos, email, fecha, onNuevo, onChange }: { pedidos: P
           </tr>
         </thead>
         <tbody>
-          {pedidos.map((p) => (
-            <tr key={p.id} className="xls-lock">
-              <td className="c-fecha">{fmtFechaCorta(p.fecha)}</td>
-              <td>{p.ejecutiva || "—"}</td>
-              <td className="c-ev">{p.evento || "—"}</td>
-              <td>{p.salon || "—"}</td>
-              <td>{p.servicio || "—"}</td>
-              <td className="c-num">{p.pax}</td>
-              <td>{nombre(p.centro1_id)}</td><td className="c-num">{p.centro1_cant || "—"}</td>
-              <td>{nombre(p.centro2_id)}</td><td className="c-num">{p.centro2_cant || "—"}</td>
-              <td>{nombre(p.mantel1_id)}</td><td className="c-num">{p.mantel1_cant || "—"}</td>
-              <td>{nombre(p.mantel2_id)}</td><td className="c-num">{p.mantel2_cant || "—"}</td>
-              <td>{nombre(p.cubre1_id)}</td><td className="c-num">{p.cubre1_cant || "—"}</td>
-              <td>{nombre(p.cubre2_id)}</td><td className="c-num">{p.cubre2_cant || "—"}</td>
-              <td>{nombre(p.silla_id)}{p.silla_id ? ` ×${p.pax}` : ""}</td>
-              <td>{nombre(p.bajaplato_id)}{p.bajaplato_id ? ` ×${p.pax}` : ""}</td>
-              <td>{nombre(p.servilleta_id)}{p.servilleta_id ? ` ×${p.pax}` : ""}</td>
-              <td className="c-estado">
-                <span className="lock-badge" title={`Registrado por ${p.creado_por}`}>🔒</span>
-                {p.creado_por === email
-                  ? <button className="xls-free" onClick={() => liberar(p)} disabled={busy === p.id}>{busy === p.id ? "…" : "Liberar"}</button>
-                  : <span className="xls-owner" title={`Solo ${p.creado_por} puede modificarlo`}>{p.creado_por.split("@")[0]}</span>}
-              </td>
-            </tr>
-          ))}
-          {Array.from({ length: vacias }).map((_, i) => (
-            <tr key={"v" + i} className="xls-empty" onClick={onNuevo} title="Registrar un pedido en este espacio">
-              <td className="c-fecha">{fmtFechaCorta(fecha)}</td>
-              <td colSpan={20}></td>
-              <td className="c-estado"><span className="xls-add">+ registrar</span></td>
-            </tr>
-          ))}
+          {fechas.map((fecha) => {
+            const delDia = pedidosPorFecha[fecha] || [];
+            const vacias = Math.max(0, 5 - delDia.length);
+            const totalFilas = delDia.length + vacias;
+            return (
+              <FilasDia key={fecha} fecha={fecha} delDia={delDia} vacias={vacias} totalFilas={totalFilas}
+                email={email} busy={busy} onLiberar={liberar} onNuevo={onNuevo} />
+            );
+          })}
         </tbody>
       </table>
     </div>
   );
 }
 
-/* ---------------- Detalle del pedido (Resumen diario) ---------------- */
-function DetalleTabla({ disp, fecha }: { disp: Disponibilidad[]; fecha: string }) {
+function FilasDia({ fecha, delDia, vacias, totalFilas, email, busy, onLiberar, onNuevo }: {
+  fecha: string; delDia: Pedido[]; vacias: number; totalFilas: number; email: string;
+  busy: string | null; onLiberar: (p: Pedido) => void; onNuevo: (f: string) => void;
+}) {
+  const celdaFecha = (idx: number) => (
+    <td className={`c-fecha ${idx === 0 ? "f-first" : "f-rest"}`}>
+      {idx === 0 ? <><b>{Number(fecha.split("-")[2])}</b> <span className="f-dow">{diaSemana(fecha)}</span></> : ""}
+    </td>
+  );
+  return (
+    <>
+      {delDia.map((p, idx) => (
+        <tr key={p.id} className={`xls-lock ${idx === 0 ? "day-start" : ""}`}>
+          {celdaFecha(idx)}
+          <td>{p.ejecutiva || "—"}</td>
+          <td className="c-ev">{p.evento || "—"}</td>
+          <td>{p.salon || "—"}</td>
+          <td>{p.servicio || "—"}</td>
+          <td className="c-num">{p.pax}</td>
+          <td>{nombre(p.centro1_id)}</td><td className="c-num">{p.centro1_cant || "—"}</td>
+          <td>{nombre(p.centro2_id)}</td><td className="c-num">{p.centro2_cant || "—"}</td>
+          <td>{nombre(p.mantel1_id)}</td><td className="c-num">{p.mantel1_cant || "—"}</td>
+          <td>{nombre(p.mantel2_id)}</td><td className="c-num">{p.mantel2_cant || "—"}</td>
+          <td>{nombre(p.cubre1_id)}</td><td className="c-num">{p.cubre1_cant || "—"}</td>
+          <td>{nombre(p.cubre2_id)}</td><td className="c-num">{p.cubre2_cant || "—"}</td>
+          <td>{nombre(p.silla_id)}{p.silla_id ? ` ×${p.pax}` : ""}</td>
+          <td>{nombre(p.bajaplato_id)}{p.bajaplato_id ? ` ×${p.pax}` : ""}</td>
+          <td>{nombre(p.servilleta_id)}{p.servilleta_id ? ` ×${p.pax}` : ""}</td>
+          <td className="c-estado">
+            <span className="lock-badge" title={`Registrado por ${p.creado_por}`}>🔒</span>
+            {p.creado_por === email
+              ? <button className="xls-free" onClick={() => onLiberar(p)} disabled={busy === p.id}>{busy === p.id ? "…" : "Liberar"}</button>
+              : <span className="xls-owner" title={`Solo ${p.creado_por} puede modificarlo`}>{p.creado_por.split("@")[0]}</span>}
+          </td>
+        </tr>
+      ))}
+      {Array.from({ length: vacias }).map((_, i) => {
+        const idx = delDia.length + i;
+        return (
+          <tr key={"v" + i} className={`xls-empty ${idx === 0 ? "day-start" : ""}`} onClick={() => onNuevo(fecha)} title="Registrar un pedido en este espacio">
+            {celdaFecha(idx)}
+            <td colSpan={20}></td>
+            <td className="c-estado"><span className="xls-add">+ registrar</span></td>
+          </tr>
+        );
+      })}
+    </>
+  );
+}
+
+/* ---------------- Detalle del pedido (resumen diario por fecha) ---------------- */
+function DetalleTab({ fechas }: { fechas: string[] }) {
+  const hoy = new Date().toISOString().split("T")[0];
+  const [dia, setDia] = useState(fechas.includes(hoy) ? hoy : fechas[0]);
+  const [disp, setDisp] = useState<Disponibilidad[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!fechas.includes(dia)) { setDia(fechas[0]); return; }
+    let vivo = true;
+    setLoading(true);
+    disponibilidadFecha(dia).then((d) => { if (vivo) { setDisp(d); setLoading(false); } });
+    return () => { vivo = false; };
+  }, [dia, fechas]);
+
   const rows = useMemo(() => disp.map((d) => ({ ...d, faltante: d.saldo < 0 ? -d.saldo : 0 })), [disp]);
-  if (!disp.length) return <div className="empty">Sin datos de inventario. Ejecute <code>controles.sql</code> en Supabase.</div>;
 
   return (
     <div className="det-box">
       <div className="det-head">
         <h3>Resumen diario de pedidos</h3>
-        <span>Hotel Barceló Guatemala City · Departamento Comercial · {MES_LABEL}</span>
+        <span>Hotel Barceló Guatemala City · Departamento Comercial</span>
       </div>
       <div className="det-legend">
         <span className="lg bad">Rojo · agotado o faltante</span>
         <span className="lg warn">Amarillo · quedan de 1 a 5</span>
         <span className="lg ok">Verde · quedan más de 5</span>
-        <span className="det-fecha">Fecha: <b>{fmtFechaCorta(fecha)}</b></span>
+        <span className="det-fecha">
+          Fecha:&nbsp;
+          <select value={dia} onChange={(e) => setDia(e.target.value)}>
+            {fechas.map((f) => <option key={f} value={f}>{fmtFechaCorta(f)}</option>)}
+          </select>
+        </span>
       </div>
-      <div className="xls-wrap">
-        <table className="xls-table det-table">
-          <thead>
-            <tr><th>Categoría</th><th>Artículo</th><th className="c-num">Stock base</th><th className="c-num">Solicitado</th><th className="c-num">Saldo</th><th className="c-num">Faltante</th></tr>
-          </thead>
-          <tbody>
-            {rows.map((d) => (
-              <tr key={d.id} className={`det-${semaforo(d.saldo)}`}>
-                <td>{CAT_LABEL[d.categoria] ?? d.categoria}</td>
-                <td className="c-ev">{d.articulo}</td>
-                <td className="c-num">{d.stock_base}</td>
-                <td className="c-num">{d.solicitado}</td>
-                <td className="c-num"><b>{d.saldo}</b></td>
-                <td className="c-num">{d.faltante || "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {loading ? <div className="empty">Cargando…</div> : !rows.length ? (
+        <div className="empty">Sin datos de inventario. Ejecute <code>controles.sql</code> en Supabase.</div>
+      ) : (
+        <div className="xls-wrap">
+          <table className="xls-table det-table">
+            <thead>
+              <tr><th>Categoría</th><th>Artículo</th><th className="c-num">Stock base</th><th className="c-num">Solicitado</th><th className="c-num">Saldo</th><th className="c-num">Faltante</th></tr>
+            </thead>
+            <tbody>
+              {rows.map((d) => (
+                <tr key={d.id} className={`det-${semaforo(d.saldo)}`}>
+                  <td>{CAT_LABEL[d.categoria] ?? d.categoria}</td>
+                  <td className="c-ev">{d.articulo}</td>
+                  <td className="c-num">{d.stock_base}</td>
+                  <td className="c-num">{d.solicitado}</td>
+                  <td className="c-num"><b>{d.saldo}</b></td>
+                  <td className="c-num">{d.faltante || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

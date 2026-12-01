@@ -122,11 +122,15 @@ export const CAT_LABEL: Record<string, string> = {
   silla: "Sillas / fundas", bajaplato: "Baja plato", servilleta: "Servilletas",
 };
 
-// Fechas de trabajo: diciembre 2026 (YYYY-MM-DD). Para otro mes, cambia aquí.
-export const MES_LABEL = "Diciembre 2026";
-export const FECHAS: string[] = Array.from({ length: 31 }, (_, i) => `2026-12-${String(i + 1).padStart(2, "0")}`);
+// Meses y año en curso. Se trabaja sobre el año actual.
+export const MESES = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+export const ANIO_ACTUAL = new Date().getFullYear();
+// Fechas (YYYY-MM-DD) de un mes dado
+export function fechasDelMes(anio: number, mes: number): string[] {
+  const n = new Date(anio, mes + 1, 0).getDate();
+  return Array.from({ length: n }, (_, i) => `${anio}-${String(mes + 1).padStart(2, "0")}-${String(i + 1).padStart(2, "0")}`);
+}
 
-// Semáforo: verde > 5, amarillo 1-5, rojo <= 0
 export function semaforo(saldo: number): "ok" | "warn" | "bad" {
   if (saldo > 5) return "ok";
   if (saldo >= 1) return "warn";

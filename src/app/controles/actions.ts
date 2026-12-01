@@ -16,6 +16,13 @@ export async function listarPedidos(fecha: string): Promise<Pedido[]> {
   return (data as Pedido[]) ?? [];
 }
 
+export async function listarPedidosRango(desde: string, hasta: string): Promise<Pedido[]> {
+  const { supabase } = await requireUser();
+  const { data } = await supabase.from("pedidos").select("*").gte("fecha", desde).lte("fecha", hasta)
+    .order("fecha", { ascending: true }).order("created_at", { ascending: true });
+  return (data as Pedido[]) ?? [];
+}
+
 export async function disponibilidadFecha(fecha: string): Promise<Disponibilidad[]> {
   const { supabase } = await requireUser();
   const { data, error } = await supabase.rpc("disponibilidad_fecha", { p_fecha: fecha });
