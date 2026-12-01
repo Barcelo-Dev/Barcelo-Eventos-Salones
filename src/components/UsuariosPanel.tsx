@@ -84,7 +84,7 @@ function UsuarioForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
         <div className="modal-head"><h3>Nuevo usuario</h3><button className="close-x" onClick={onClose}>×</button></div>
         <div className="modal-body">
           <div className="form-grid">
-            <div className="field"><label>Usuario <span className="req">*</span></label><input value={usuario} onChange={(e) => setUsuario(e.target.value)} placeholder="Ej. aury" autoComplete="off" /></div>
+            <div className="field"><label>Usuario <span className="req">*</span></label><input value={usuario} onChange={(e) => setUsuario(e.target.value)} placeholder="Ej. Usuario" autoComplete="off" /></div>
             <div className="field"><label>Nombre</label><input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej. Aury González" /></div>
             <div className="field"><label>Contraseña <span className="req">*</span></label><input type="text" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Mínimo 6 caracteres" autoComplete="new-password" /></div>
             <div className="field"><label>Rol</label>

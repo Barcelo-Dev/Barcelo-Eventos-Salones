@@ -55,14 +55,17 @@ export async function actualizarPedido(id: string, input: NuevoPedido) {
   }
 }
 
-export async function actualizarLimpieza(id: string, limpieza_min: number) {
+export async function actualizarExistencia(id: string, patch: { stock_base?: number; limpieza_min?: number }) {
   try {
     const { supabase } = await requireUser();
-    const { error } = await supabase.from("existencias").update({ limpieza_min }).eq("id", id);
-    if (error) return { ok: false as const, error: error.message };
+    const limpio: Record<string, number> = {};
+    if (typeof patch.stock_base === "number") limpio.stock_base = Math.max(0, Math.round(patch.stock_base));
+    if (typeof patch.limpieza_min === "number") limpio.limpieza_min = Math.max(0, Math.round(patch.limpieza_min));
+    const { error } = await supabase.from("existencias").update(limpio).eq("id", id);
+    if (error) return { ok: false as const, error: /row-level security|policy/i.test(error.message) ? "Solo un administrador puede editar el inventario." : error.message };
     return { ok: true as const };
   } catch (e: any) {
-    return { ok: false as const, error: e.message ?? "Error al actualizar la limpieza" };
+    return { ok: false as const, error: e.message ?? "Error al actualizar el inventario" };
   }
 }
 

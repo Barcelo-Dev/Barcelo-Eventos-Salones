@@ -10,7 +10,7 @@ function celdaDiseno(pares: Par[]) {
   return <>{items.map((p, i) => <div key={i} className="d-line">{ARTICULO_NOMBRE[p.id!] ?? p.id} <b>×{p.cant}</b></div>)}</>;
 }
 import type { Pedido, Disponibilidad, NuevoPedido } from "@/lib/controles-types";
-import { listarPedidosRango, disponibilidadFecha, crearPedido, actualizarPedido, liberarPedido, actualizarLimpieza } from "@/app/controles/actions";
+import { listarPedidosRango, disponibilidadFecha, crearPedido, actualizarPedido, liberarPedido, actualizarExistencia } from "@/app/controles/actions";
 
 const fmtHora = (hhmm: string | null) => {
   if (!hhmm) return "";
@@ -215,12 +215,11 @@ function DetalleTab({ fechas, esAdmin }: { fechas: string[]; esAdmin: boolean })
     cargar(dia); /* eslint-disable-next-line */
   }, [dia, fechas]);
 
-  async function cambiarLimpieza(id: string, horas: number) {
-    const min = Math.max(0, Math.round((horas || 0) * 60));
-    setDisp((prev) => prev.map((x) => (x.id === id ? { ...x, limpieza_min: min } : x))); // optimista
-    const r = await actualizarLimpieza(id, min);
-    if (!r.ok) { alert(r.error); cargar(); return; }
-    cargar(); // recalcula saldos con la nueva limpieza
+  async function cambiarExistencia(id: string, patch: { stock_base?: number; limpieza_min?: number }) {
+    setDisp((prev) => prev.map((x) => (x.id === id ? { ...x, ...patch } : x))); // optimista
+    const r = await actualizarExistencia(id, patch);
+    if (!r.ok) alert(r.error);
+    cargar(); // recalcula saldos
   }
 
   const rows = useMemo(() => disp.map((d) => ({ ...d, faltante: d.saldo < 0 ? -d.saldo : 0 })), [disp]);
@@ -262,12 +261,18 @@ function DetalleTab({ fechas, esAdmin }: { fechas: string[]; esAdmin: boolean })
                 <tr key={d.id} className={`det-${semaforo(d.saldo)}`}>
                   <td>{CAT_LABEL[d.categoria] ?? d.categoria}</td>
                   <td className="c-ev">{d.articulo}</td>
-                  <td className="c-num">{d.stock_base}</td>
+                  <td className="c-num">
+                    {esAdmin ? (
+                      <input className="limp-input" type="number" min={0}
+                        defaultValue={d.stock_base}
+                        onBlur={(e) => { const v = Math.max(0, Math.round(Number(e.target.value) || 0)); if (v !== d.stock_base) cambiarExistencia(d.id, { stock_base: v }); }} />
+                    ) : d.stock_base}
+                  </td>
                   <td className="c-num">
                     {esAdmin ? (
                       <input className="limp-input" type="number" min={0} step={0.5}
                         defaultValue={d.limpieza_min ? d.limpieza_min / 60 : 0}
-                        onBlur={(e) => { const h = Number(e.target.value) || 0; if (Math.round(h * 60) !== d.limpieza_min) cambiarLimpieza(d.id, h); }} />
+                        onBlur={(e) => { const h = Number(e.target.value) || 0; if (Math.round(h * 60) !== d.limpieza_min) cambiarExistencia(d.id, { limpieza_min: Math.round(h * 60) }); }} />
                     ) : (
                       <span>{d.limpieza_min ? d.limpieza_min / 60 : 0}</span>
                     )}
