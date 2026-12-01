@@ -12,18 +12,26 @@ function celdaDiseno(pares: Par[]) {
 import type { Pedido, Disponibilidad, NuevoPedido } from "@/lib/controles-types";
 import { listarPedidosRango, disponibilidadFecha, crearPedido, actualizarPedido, liberarPedido, actualizarExistencia } from "@/app/controles/actions";
 
-const fmtHora = (hhmm: string | null) => {
-  if (!hhmm) return "";
-  const [h, m] = hhmm.split(":").map(Number);
-  const ap = h < 12 ? "a.m." : "p.m.";
-  const h12 = h % 12 === 0 ? 12 : h % 12;
-  return `${h12}:${String(m).padStart(2, "0")} ${ap}`;
-};
-const fmtDur = (min: number | null) => {
-  if (!min) return "";
-  const h = Math.floor(min / 60), m = min % 60;
-  return m ? `${h}h ${m}m` : `${h}h`;
-};
+// Horas en formato 24h (HH:MM)
+const hhmm = (t: string | null | undefined) => (t || "").slice(0, 5);
+const toMin = (t: string) => { const [h, m] = hhmm(t).split(":").map(Number); return (h || 0) * 60 + (m || 0); };
+const fromMin = (min: number) => { const x = ((Math.round(min) % 1440) + 1440) % 1440; return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`; };
+const durEntre = (ini: string, fin: string) => { let d = toMin(fin) - toMin(ini); if (d <= 0) d += 1440; return d; };
+
+// Campo de hora con máscara HH:MM (24h), independiente del idioma del navegador
+function HoraInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  function handle(e: React.ChangeEvent<HTMLInputElement>) {
+    const d = e.target.value.replace(/\D/g, "").slice(0, 4);
+    onChange(d.length >= 3 ? `${d.slice(0, 2)}:${d.slice(2)}` : d);
+  }
+  function blur() {
+    const [h, m] = value.split(":");
+    const H = Math.min(23, Math.max(0, parseInt(h || "0") || 0));
+    const M = Math.min(59, Math.max(0, parseInt(m || "0") || 0));
+    onChange(`${String(H).padStart(2, "0")}:${String(M).padStart(2, "0")}`);
+  }
+  return <input type="text" inputMode="numeric" maxLength={5} value={value} onChange={handle} onBlur={blur} placeholder="HH:MM" />;
+}
 
 const fmtFechaLarga = (s: string) =>
   new Date(s + "T00:00").toLocaleDateString("es-GT", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
@@ -174,7 +182,7 @@ function FilasDia({ fecha, delDia, esAdmin, busy, onLiberar, onEditar }: {
           <td>{p.ejecutiva || "—"}</td>
           <td className="c-ev">{p.evento || "—"}</td>
           <td>{p.salon || "—"}</td>
-          <td>{p.servicio || "—"}{p.hora_inicio ? <span className="c-hora">{fmtHora(p.hora_inicio)}{p.duracion_min ? ` · ${fmtDur(p.duracion_min)}` : ""}</span> : ""}</td>
+          <td>{p.servicio || "—"}{p.hora_inicio ? <span className="c-hora">{hhmm(p.hora_inicio)}–{fromMin(toMin(p.hora_inicio) + (p.duracion_min || 0))}</span> : ""}</td>
           <td className="c-num">{p.pax}</td>
           <td>{celdaDiseno([{ id: p.centro1_id, cant: p.centro1_cant }, { id: p.centro2_id, cant: p.centro2_cant }])}</td>
           <td>{celdaDiseno([{ id: p.mantel1_id, cant: p.mantel1_cant }, { id: p.mantel2_id, cant: p.mantel2_cant }])}</td>
@@ -312,6 +320,8 @@ const formDesdePedido = (p: Pedido): NuevoPedido => ({
 function PedidoForm({ fecha, pedido, onClose, onSaved }: { fecha: string; pedido?: Pedido; onClose: () => void; onSaved: () => void }) {
   const editMode = !!pedido;
   const [f, setF] = useState<NuevoPedido>(pedido ? formDesdePedido(pedido) : emptyForm(fecha));
+  const [inicio, setInicio] = useState(hhmm(pedido?.hora_inicio) || "18:00");
+  const [fin, setFin] = useState(pedido ? fromMin(toMin(pedido.hora_inicio || "18:00") + (pedido.duracion_min || 300)) : "23:00");
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
   const set = (k: keyof NuevoPedido, v: string | number) => setF((s) => ({ ...s, [k]: v }));
@@ -322,10 +332,12 @@ function PedidoForm({ fecha, pedido, onClose, onSaved }: { fecha: string; pedido
     if (!f.evento.trim()) { setErr("Ingrese el nombre del evento."); return; }
     if (!f.salon) { setErr("Seleccione el salón."); return; }
     if (!(f.pax >= 1)) { setErr("Ingrese los pax (al menos 1)."); return; }
-    if (!f.hora_inicio) { setErr("Ingrese la hora de inicio."); return; }
-    if (!(f.duracion_min >= 30)) { setErr("Ingrese la duración del evento (mínimo 0.5 horas)."); return; }
+    if (!/^\d{2}:\d{2}$/.test(inicio) || !/^\d{2}:\d{2}$/.test(fin)) { setErr("Ingrese la hora de inicio y de fin (HH:MM)."); return; }
+    const dur = durEntre(inicio, fin);
+    if (dur < 30) { setErr("La hora de fin debe ser al menos 30 minutos después del inicio."); return; }
+    const datos: NuevoPedido = { ...f, hora_inicio: inicio, duracion_min: dur };
     setSaving(true);
-    const r = editMode ? await actualizarPedido(pedido!.id, f) : await crearPedido(f);
+    const r = editMode ? await actualizarPedido(pedido!.id, datos) : await crearPedido(datos);
     setSaving(false);
     if (r.ok) onSaved(); else setErr(r.error || "No se pudo guardar el pedido.");
   }
@@ -370,10 +382,10 @@ function PedidoForm({ fecha, pedido, onClose, onSaved }: { fecha: string; pedido
               <select value={f.servicio} onChange={(e) => set("servicio", e.target.value)}>{SERVICIOS.map((x) => <option key={x}>{x}</option>)}</select>
             </div>
             <div className="field"><label>PAX <span className="req">*</span></label><input type="number" min={1} value={f.pax || ""} onChange={(e) => set("pax", Number(e.target.value) || 0)} placeholder="Ej. 120" /></div>
-            <div className="field"><label>Hora de inicio <span className="req">*</span></label><input type="time" value={f.hora_inicio} onChange={(e) => set("hora_inicio", e.target.value)} /></div>
-            <div className="field"><label>Duración del evento (horas) <span className="req">*</span></label><input type="number" min={0.5} step={0.5} value={f.duracion_min ? f.duracion_min / 60 : ""} onChange={(e) => set("duracion_min", Math.round((Number(e.target.value) || 0) * 60))} placeholder="Ej. 5" /></div>
+            <div className="field"><label>Hora de inicio (24h) <span className="req">*</span></label><HoraInput value={inicio} onChange={setInicio} /></div>
+            <div className="field"><label>Hora de fin (24h) <span className="req">*</span></label><HoraInput value={fin} onChange={setFin} /></div>
           </div>
-          <p className="form-hint" style={{ borderTop: "none", paddingTop: 0, marginTop: 4 }}>El mobiliario queda reservado desde la hora de inicio hasta el fin del evento más el tiempo de limpieza de cada artículo.</p>
+          <p className="form-hint" style={{ borderTop: "none", paddingTop: 0, marginTop: 4 }}>Formato 24h (ej. 18:00 a 23:00). El mobiliario queda reservado desde la hora de inicio hasta el fin del evento más el tiempo de limpieza de cada artículo.</p>
 
           <p className="form-hint">Sillas/fundas, baja platos y servilletas se calculan a 1 por PAX ({f.pax || 0}).</p>
           <div className="form-grid">
