@@ -26,6 +26,7 @@ const nombre = (id: string | null) => (id ? ARTICULO_NOMBRE[id] ?? id : "—");
 
 export default function ControlesPanel({ email }: { email: string }) {
   const now = new Date();
+  const hoyISO = now.toISOString().split("T")[0];
   const [anio, setAnio] = useState(ANIO_ACTUAL);
   const [mes, setMes] = useState(now.getMonth());
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
@@ -34,6 +35,7 @@ export default function ControlesPanel({ email }: { email: string }) {
   const [tab, setTab] = useState<"pedidos" | "detalle">("pedidos");
 
   const fechas = useMemo(() => fechasDelMes(anio, mes), [anio, mes]);
+  const fechaInicialForm = fechas.includes(hoyISO) ? hoyISO : fechas[0];
 
   async function refrescar() {
     setLoading(true);
@@ -69,6 +71,7 @@ export default function ControlesPanel({ email }: { email: string }) {
             {ANIOS.map((a) => <option key={a} value={a}>{a}</option>)}
           </select>
           <span className="ctrl-count">{pedidos.length} pedido{pedidos.length === 1 ? "" : "s"} en {MESES[mes]} {anio}</span>
+          <button className="btn btn-primary btn-sm" style={{ marginLeft: "auto" }} onClick={() => setFormFecha(fechaInicialForm)}>+ Nuevo pedido</button>
         </div>
 
         <div className="tabs" style={{ marginTop: 6 }}>
@@ -77,8 +80,7 @@ export default function ControlesPanel({ email }: { email: string }) {
         </div>
 
         {loading ? <div className="empty">Cargando…</div> : tab === "pedidos" ? (
-          <PedidosMes fechas={fechas} pedidosPorFecha={pedidosPorFecha} email={email}
-            onNuevo={(f) => setFormFecha(f)} onChange={refrescar} />
+          <PedidosMes fechas={fechas} pedidosPorFecha={pedidosPorFecha} email={email} onChange={refrescar} />
         ) : (
           <DetalleTab fechas={fechas} />
         )}
@@ -92,9 +94,8 @@ export default function ControlesPanel({ email }: { email: string }) {
 }
 
 /* ---------------- Tabla del mes completo (estilo Excel) ---------------- */
-function PedidosMes({ fechas, pedidosPorFecha, email, onNuevo, onChange }: {
-  fechas: string[]; pedidosPorFecha: Record<string, Pedido[]>; email: string;
-  onNuevo: (f: string) => void; onChange: () => void;
+function PedidosMes({ fechas, pedidosPorFecha, email, onChange }: {
+  fechas: string[]; pedidosPorFecha: Record<string, Pedido[]>; email: string; onChange: () => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   async function liberar(p: Pedido) {
@@ -103,6 +104,11 @@ function PedidosMes({ fechas, pedidosPorFecha, email, onNuevo, onChange }: {
     const r = await liberarPedido(p.id);
     setBusy(null);
     if (r.ok) onChange(); else alert(r.error);
+  }
+
+  const diasConPedidos = fechas.filter((f) => (pedidosPorFecha[f] || []).length > 0);
+  if (!diasConPedidos.length) {
+    return <div className="empty">No hay pedidos en este mes. Use “+ Nuevo pedido” para registrar el primero.</div>;
   }
 
   return (
@@ -122,24 +128,19 @@ function PedidosMes({ fechas, pedidosPorFecha, email, onNuevo, onChange }: {
           </tr>
         </thead>
         <tbody>
-          {fechas.map((fecha) => {
-            const delDia = pedidosPorFecha[fecha] || [];
-            const vacias = Math.max(0, 5 - delDia.length);
-            const totalFilas = delDia.length + vacias;
-            return (
-              <FilasDia key={fecha} fecha={fecha} delDia={delDia} vacias={vacias} totalFilas={totalFilas}
-                email={email} busy={busy} onLiberar={liberar} onNuevo={onNuevo} />
-            );
-          })}
+          {diasConPedidos.map((fecha) => (
+            <FilasDia key={fecha} fecha={fecha} delDia={pedidosPorFecha[fecha]}
+              email={email} busy={busy} onLiberar={liberar} />
+          ))}
         </tbody>
       </table>
     </div>
   );
 }
 
-function FilasDia({ fecha, delDia, vacias, totalFilas, email, busy, onLiberar, onNuevo }: {
-  fecha: string; delDia: Pedido[]; vacias: number; totalFilas: number; email: string;
-  busy: string | null; onLiberar: (p: Pedido) => void; onNuevo: (f: string) => void;
+function FilasDia({ fecha, delDia, email, busy, onLiberar }: {
+  fecha: string; delDia: Pedido[]; email: string;
+  busy: string | null; onLiberar: (p: Pedido) => void;
 }) {
   const celdaFecha = (idx: number) => (
     <td className={`c-fecha ${idx === 0 ? "f-first" : "f-rest"}`}>
@@ -170,16 +171,6 @@ function FilasDia({ fecha, delDia, vacias, totalFilas, email, busy, onLiberar, o
           </td>
         </tr>
       ))}
-      {Array.from({ length: vacias }).map((_, i) => {
-        const idx = delDia.length + i;
-        return (
-          <tr key={"v" + i} className={`xls-empty ${idx === 0 ? "day-start" : ""}`} onClick={() => onNuevo(fecha)} title="Registrar un pedido en este espacio">
-            {celdaFecha(idx)}
-            <td colSpan={11}></td>
-            <td className="c-estado"><span className="xls-add">+ registrar</span></td>
-          </tr>
-        );
-      })}
     </>
   );
 }
@@ -265,6 +256,7 @@ function PedidoForm({ fecha, onClose, onSaved }: { fecha: string; onClose: () =>
 
   async function guardar() {
     setErr("");
+    if (!f.fecha) { setErr("Seleccione la fecha del evento."); return; }
     if (!f.evento.trim()) { setErr("Ingrese el nombre del evento."); return; }
     if (!f.salon) { setErr("Seleccione el salón."); return; }
     if (!(f.pax >= 1)) { setErr("Ingrese los pax (al menos 1)."); return; }
@@ -293,11 +285,12 @@ function PedidoForm({ fecha, onClose, onSaved }: { fecha: string; onClose: () =>
     <div className="modal-bg open" onClick={(e) => { if ((e.target as HTMLElement).className === "modal-bg open") onClose(); }}>
       <div className="modal">
         <div className="modal-head">
-          <h3>Nuevo pedido · <span style={{ textTransform: "capitalize" }}>{fmtFechaLarga(fecha)}</span></h3>
+          <h3>Nuevo pedido · <span style={{ textTransform: "capitalize" }}>{fmtFechaLarga(f.fecha)}</span></h3>
           <button className="close-x" onClick={onClose}>×</button>
         </div>
         <div className="modal-body">
           <div className="form-grid">
+            <div className="field"><label>Fecha del evento <span className="req">*</span></label><input type="date" value={f.fecha} onChange={(e) => set("fecha", e.target.value)} /></div>
             <div className="field"><label>Evento <span className="req">*</span></label><input value={f.evento} onChange={(e) => set("evento", e.target.value)} placeholder="Ej. Boda González" /></div>
             <div className="field"><label>Ejecutiva</label>
               <select value={f.ejecutiva} onChange={(e) => set("ejecutiva", e.target.value)}>
