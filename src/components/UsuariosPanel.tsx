@@ -11,7 +11,12 @@ export default function UsuariosPanel() {
   const [showForm, setShowForm] = useState(false);
   const [editando, setEditando] = useState<UsuarioRow | null>(null);
 
-  async function refrescar() { setLoading(true); setUsuarios(await listarUsuarios()); setLoading(false); }
+  async function refrescar() {
+    setLoading(true);
+    try { setUsuarios(await listarUsuarios()); }
+    catch { setUsuarios([]); }
+    finally { setLoading(false); }
+  }
   useEffect(() => { refrescar(); }, []);
 
   async function borrar(u: UsuarioRow) {

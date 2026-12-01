@@ -58,11 +58,14 @@ export async function actualizarUsuario(id: string, input: { usuario: string; no
 
     const admin = getSupabaseAdmin();
     const { data: cur } = await admin.auth.admin.getUserById(id);
+    const usuarioActual = (cur?.user?.app_metadata as any)?.usuario || (cur?.user?.email || "").split("@")[0];
     const payload: any = {
-      email: emailDeUsuario(usuario), email_confirm: true,
       app_metadata: { ...(cur?.user?.app_metadata || {}), rol, usuario, app: APP_ID },
       user_metadata: { ...(cur?.user?.user_metadata || {}), nombre: input.nombre.trim() },
     };
+    // Solo cambiar el correo interno si realmente cambió el nombre de usuario
+    // (cambiar el correo invalida la sesión del usuario en Supabase).
+    if (usuario !== usuarioActual) { payload.email = emailDeUsuario(usuario); payload.email_confirm = true; }
     if (input.password) payload.password = input.password;
     const { error } = await admin.auth.admin.updateUserById(id, payload);
     if (error) return { ok: false as const, error: /already|registered|exists/i.test(error.message) ? "Ese usuario ya existe." : error.message };
