@@ -411,9 +411,9 @@
 /* ---- Tabla estilo Excel ---- */
 .xls-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;margin-top:18px}
 .xls-table{border-collapse:collapse;width:100%;font-size:13px}
-.xls-table th{background:var(--teal-d);color:#fff;font-family:var(--sans);font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.02em;padding:10px 10px;text-align:left}
-.xls-table td{padding:9px 10px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);color:var(--ink-soft);vertical-align:top}
-.xls-table td.c-num{text-align:right;font-variant-numeric:tabular-nums}
+.xls-table th{background:var(--teal-d);color:#fff;font-family:var(--sans);font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.02em;padding:10px 10px;text-align:center}
+.xls-table td{padding:9px 10px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);color:var(--ink-soft);vertical-align:middle;text-align:center}
+.xls-table td.c-num{font-variant-numeric:tabular-nums}
 .xls-table td.c-ev{font-weight:600;color:var(--ink)}
 .xls-table td.c-fecha{text-align:center;background:var(--sky);color:var(--navy)}
 .c-fecha.f-first b{font-size:17px;font-family:var(--serif)}
@@ -474,7 +474,7 @@
 /* Hora/duración dentro de la celda de Servicio */
 .c-hora{display:block;font-size:11px;color:var(--muted);margin-top:2px}
 /* Input de limpieza en el Detalle */
-.limp-input{width:72px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-family:var(--sans);font-size:13px;text-align:right}
+.limp-input{width:72px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-family:var(--sans);font-size:13px;text-align:center}
 .limp-input:focus{outline:none;border-color:var(--teal)}
 .det-table col.cw1{width:13%}.det-table col.cw2{width:34%}.det-table col.cwlimp{width:13%}
 
