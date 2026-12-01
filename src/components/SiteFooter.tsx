@@ -9,8 +9,8 @@ export default function SiteFooter() {
         </div>
         <div>
           <small style={{ letterSpacing: ".14em", textTransform: "uppercase" }}>Contacto</small>
-          <span style={{ display: "block", color: "rgba(255,255,255,.8)", fontSize: 14, margin: "6px 0" }}>+502 2378 4000</span>
-          <span style={{ display: "block", color: "rgba(255,255,255,.8)", fontSize: 14, margin: "6px 0" }}>guatemalcity.banquetes-asist@barcelo.com</span>
+          <a href="tel:+50223784000" style={{ display: "block", color: "rgba(255,255,255,.8)", fontSize: 14, margin: "6px 0" }}>+502 2378 4000</a>
+          <a href="mailto:guatemalcity.banquetes-asist@barcelo.com" style={{ display: "block", color: "rgba(255,255,255,.8)", fontSize: 14, margin: "6px 0", wordBreak: "break-all" }}>guatemalcity.banquetes-asist@barcelo.com</a>
         </div>
         <div>
           <small style={{ letterSpacing: ".14em", textTransform: "uppercase" }}>Salones</small>

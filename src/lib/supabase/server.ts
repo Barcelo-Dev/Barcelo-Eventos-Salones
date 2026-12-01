@@ -5,7 +5,7 @@ export function getSupabaseServer() {
   const cookieStore = cookies();
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) throw new Error("Faltan variables de entorno de Supabase.");
+  if (!url || !key) throw new Error("Faltan variables de entorno de Supabase. Copia .env.example a .env.local y complétalas.");
   return createServerClient(url, key, {
     cookies: {
       getAll() { return cookieStore.getAll(); },

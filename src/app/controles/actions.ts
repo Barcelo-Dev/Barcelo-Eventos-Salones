@@ -1,0 +1,49 @@
+"use server";
+import { getSupabaseServer } from "@/lib/supabase/server";
+import { revalidatePath } from "next/cache";
+import type { Pedido, Disponibilidad, NuevoPedido } from "@/lib/controles-types";
+
+async function requireUser() {
+  const supabase = getSupabaseServer();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("No autorizado");
+  return { supabase, user };
+}
+
+export async function listarPedidos(fecha: string): Promise<Pedido[]> {
+  const { supabase } = await requireUser();
+  const { data } = await supabase.from("pedidos").select("*").eq("fecha", fecha).order("created_at", { ascending: true });
+  return (data as Pedido[]) ?? [];
+}
+
+export async function disponibilidadFecha(fecha: string): Promise<Disponibilidad[]> {
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase.rpc("disponibilidad_fecha", { p_fecha: fecha });
+  if (error) return [];
+  return (data as Disponibilidad[]) ?? [];
+}
+
+export async function crearPedido(input: NuevoPedido) {
+  try {
+    const { supabase, user } = await requireUser();
+    const payload = { ...input, creado_por: user.email };
+    const { data, error } = await supabase.rpc("crear_pedido", { p: payload });
+    if (error) return { ok: false as const, error: error.message };
+    revalidatePath("/controles");
+    return { ok: true as const, pedido: data as Pedido };
+  } catch (e: any) {
+    return { ok: false as const, error: e.message ?? "Error al crear el pedido" };
+  }
+}
+
+export async function liberarPedido(id: string) {
+  try {
+    const { supabase } = await requireUser();
+    const { error } = await supabase.rpc("liberar_pedido", { p_id: id });
+    if (error) return { ok: false as const, error: error.message };
+    revalidatePath("/controles");
+    return { ok: true as const };
+  } catch (e: any) {
+    return { ok: false as const, error: e.message ?? "Error al liberar" };
+  }
+}

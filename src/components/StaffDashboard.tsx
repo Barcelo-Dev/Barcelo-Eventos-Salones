@@ -76,7 +76,10 @@ export default function StaffDashboard({ initialQuotes, visitas, email }: { init
             <div className="eyebrow">Panel de personal · {email}</div>
             <h2 style={{ fontSize: 34 }}>Tablero</h2>
           </div>
-          <button className="btn btn-ghost" onClick={logout}>Cerrar sesión</button>
+          <div style={{ display: "flex", gap: 8 }}>
+            <a className="btn btn-ghost" href="/controles">Controles</a>
+            <button className="btn btn-ghost" onClick={logout}>Cerrar sesión</button>
+          </div>
         </div>
 
         <div className="tabs">

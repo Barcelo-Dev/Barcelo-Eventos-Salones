@@ -18,7 +18,8 @@ export async function middleware(req: NextRequest) {
   });
   const { data: { user } } = await supabase.auth.getUser();
   const path = req.nextUrl.pathname;
-  if (path.startsWith("/personal") && path !== "/personal/login" && !user) {
+  const protegida = (path.startsWith("/personal") && path !== "/personal/login") || path.startsWith("/controles");
+  if (protegida && !user) {
     const to = req.nextUrl.clone(); to.pathname = "/personal/login";
     return NextResponse.redirect(to);
   }
@@ -28,4 +29,4 @@ export async function middleware(req: NextRequest) {
   }
   return res;
 }
-export const config = { matcher: ["/personal/:path*"] };
+export const config = { matcher: ["/personal/:path*", "/controles/:path*"] };

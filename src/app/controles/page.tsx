@@ -1,0 +1,9 @@
+import { getSupabaseServer } from "@/lib/supabase/server";
+import ControlesPanel from "@/components/ControlesPanel";
+export const dynamic = "force-dynamic";
+
+export default async function ControlesPage() {
+  const supabase = getSupabaseServer();
+  const { data: { user } } = await supabase.auth.getUser();
+  return <ControlesPanel email={user?.email ?? ""} />;
+}

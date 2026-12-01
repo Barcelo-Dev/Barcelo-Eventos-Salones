@@ -26,7 +26,7 @@ export default function LoginPage() {
         <div className="field" style={{ textAlign: "left" }}><label>Contraseña</label><input type="password" value={pass} onChange={(e) => setPass(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") login(); }} placeholder="••••••••" /></div>
         <button className="btn btn-primary" style={{ width: "100%", justifyContent: "center", marginTop: 16 }} onClick={login} disabled={loading}>{loading ? "Ingresando…" : "Ingresar"}</button>
         {err && <p style={{ color: "#B0413B", fontSize: 13, marginTop: 12 }}>{err}</p>}
-        <p style={{ color: "var(--muted)", fontSize: 12, marginTop: 14, lineHeight: 1.5 }}>Acceso a personal autorizado </p>
+        <p style={{ color: "var(--muted)", fontSize: 12, marginTop: 14, lineHeight: 1.5 }}>Los usuarios se crean en Supabase → Authentication → Users.</p>
       </div>
     </div></section>
   );
