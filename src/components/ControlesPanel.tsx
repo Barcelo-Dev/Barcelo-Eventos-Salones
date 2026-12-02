@@ -163,7 +163,7 @@ function EventoReporte({ p }: { p: Pedido }) {
   const items = itemsDePedido(p);
   const fin = fromMin(toMin(p.hora_inicio) + (p.duracion_min || 0));
   return (
-    <div className="rep-event">
+    <div className="rep-event" data-rep-block>
       <div className="rep-event-head">
         <h3>{p.evento || "Evento sin nombre"}</h3>
         <span className="rep-horario">{p.hora_inicio ? `${hhmm(p.hora_inicio)} – ${fin}` : "—"}</span>
@@ -219,28 +219,49 @@ function ReporteModal({ anio, mes, tipoInicial = "eventos", diaInicial, onClose 
   }, [tipo, alcance, dia, manana, fechasMes, usaDia]);
 
   async function exportarPDF() {
-    const el = document.getElementById("reporte-print");
-    if (!el) return;
+    const root = document.getElementById("reporte-print");
+    if (!root) return;
     setExportando(true);
     try {
       const [{ jsPDF }, { default: html2canvas }] = await Promise.all([import("jspdf"), import("html2canvas")]);
-      const canvas = await html2canvas(el, { scale: 2, backgroundColor: "#ffffff", useCORS: true, windowWidth: el.scrollWidth });
-      const img = canvas.toDataURL("image/jpeg", 0.95);
       const pdf = new jsPDF("p", "pt", "letter"); // tamaño carta
       const pageW = pdf.internal.pageSize.getWidth();
       const pageH = pdf.internal.pageSize.getHeight();
-      const margin = 24;
+      const margin = 28;
       const usableW = pageW - margin * 2;
-      const imgH = (canvas.height * usableW) / canvas.width;
-      let heightLeft = imgH;
-      let position = margin;
-      pdf.addImage(img, "JPEG", margin, position, usableW, imgH);
-      heightLeft -= (pageH - margin);
-      while (heightLeft > 1) {
-        position -= (pageH - margin);
-        pdf.addPage();
-        pdf.addImage(img, "JPEG", margin, position, usableW, imgH);
-        heightLeft -= (pageH - margin);
+      const bottom = pageH - margin;
+      const capturar = async (node: HTMLElement) => {
+        const c = await html2canvas(node, { scale: 2, backgroundColor: "#ffffff", useCORS: true, windowWidth: root.scrollWidth });
+        return { data: c.toDataURL("image/jpeg", 0.95), h: (c.height * usableW) / c.width };
+      };
+      // Corta una imagen más alta que una página en varias páginas
+      const agregarCortado = (data: string, h: number, yStart: number) => {
+        let heightLeft = h; let pos = yStart;
+        pdf.addImage(data, "JPEG", margin, pos, usableW, h);
+        heightLeft -= (bottom - yStart);
+        while (heightLeft > 1) { pdf.addPage(); pos = margin - (h - heightLeft); pdf.addImage(data, "JPEG", margin, pos, usableW, h); heightLeft -= (bottom - margin); }
+      };
+
+      const porBloques = tipo === "eventos" || tipo === "resumen-evento";
+      if (porBloques) {
+        // Cada bloque (encabezado, día, evento, pie) completo: salta de página si no cabe
+        const bloques = Array.from(root.querySelectorAll("[data-rep-block]")) as HTMLElement[];
+        let y = margin;
+        for (const node of bloques) {
+          const { data, h } = await capturar(node);
+          if (h > bottom - margin) { // bloque más alto que una página: córtalo
+            if (y > margin) { pdf.addPage(); y = margin; }
+            agregarCortado(data, h, margin); pdf.addPage(); y = margin; continue;
+          }
+          const reserva = node.hasAttribute("data-keepnext") ? 150 : 0; // no dejar un título de día solo al final
+          if (y > margin && y + h + reserva > bottom) { pdf.addPage(); y = margin; }
+          pdf.addImage(data, "JPEG", margin, y, usableW, h);
+          y += h + 8;
+        }
+      } else {
+        // Resúmenes (tablas): imagen completa cortada por páginas
+        const { data, h } = await capturar(root);
+        agregarCortado(data, h, margin);
       }
       const suf = usaDia ? dia : `${MESES[mes].toLowerCase()}-${anio}`;
       pdf.save(`reporte-${tipo}-${suf}.pdf`);
@@ -267,7 +288,7 @@ function ReporteModal({ anio, mes, tipoInicial = "eventos", diaInicial, onClose 
     if (tipo === "eventos") return { eyebrow: alcance === "mes" ? "Reporte mensual de eventos" : "Reporte de eventos", titulo: alcance === "mes" ? `${MESES[mes]} ${anio}` : fmtFechaLarga(alcance === "manana" ? manana : dia) };
     if (tipo === "resumen-dia") return { eyebrow: "Resumen de pedidos del día", titulo: fmtFechaLarga(dia) };
     if (tipo === "resumen-mes") return { eyebrow: "Resumen de pedidos del mes", titulo: `${MESES[mes]} ${anio}` };
-    return { eyebrow: "Resumen por evento", titulo: `${MESES[mes]} ${anio}` };
+    return { eyebrow: "Reporte mensual de eventos", titulo: `${MESES[mes]} ${anio}` };
   })();
 
   return (
@@ -298,7 +319,7 @@ function ReporteModal({ anio, mes, tipoInicial = "eventos", diaInicial, onClose 
         <div className="modal-body" style={{ background: "var(--ivory)" }}>
           {loading ? <div className="empty">Cargando…</div> : (
             <div id="reporte-print" className="reporte">
-              <div className="rep-head">
+              <div className="rep-head" data-rep-block>
                 <img src="/assets/logo-blanco.png" alt="Barceló Guatemala City" />
                 <div className="rep-head-t">
                   <div className="eyebrow">{encabezado.eyebrow}</div>
@@ -307,13 +328,13 @@ function ReporteModal({ anio, mes, tipoInicial = "eventos", diaInicial, onClose 
                 </div>
               </div>
 
-              {/* ---- EVENTOS (detalle) ---- */}
-              {tipo === "eventos" && (
+              {/* ---- TARJETAS: Eventos (detalle) y Resumen por evento ---- */}
+              {(tipo === "eventos" || tipo === "resumen-evento") && (
                 porMes ? (
                   diasConEventos.length === 0 ? <p className="rep-vacio">No hay eventos registrados en {MESES[mes]} {anio}.</p>
                     : diasConEventos.map((f) => (
                       <div key={f}>
-                        <div className="rep-daysep" style={{ textTransform: "capitalize" }}>{fmtFechaLarga(f)}</div>
+                        <div className="rep-daysep" data-rep-block data-keepnext style={{ textTransform: "capitalize" }}>{fmtFechaLarga(f)}</div>
                         {porFecha[f].map((p) => <EventoReporte key={p.id} p={p} />)}
                       </div>
                     ))
@@ -340,31 +361,7 @@ function ReporteModal({ anio, mes, tipoInicial = "eventos", diaInicial, onClose 
                 )
               )}
 
-              {/* ---- RESUMEN POR EVENTO ---- */}
-              {tipo === "resumen-evento" && (
-                pedidos.length === 0 ? <p className="rep-vacio">No hay eventos en {MESES[mes]} {anio}.</p> : (
-                  <div style={{ padding: "18px 26px" }}>
-                    <div className="rep-tot">{pedidos.length} evento{pedidos.length === 1 ? "" : "s"} · {totalPax} personas en total</div>
-                    <table className="rep-items rep-items-full">
-                      <thead><tr><th>Fecha</th><th>Evento</th><th>Salón</th><th>Horario</th><th className="r">Pax</th><th className="r">Piezas</th></tr></thead>
-                      <tbody>
-                        {pedidos.map((p) => (
-                          <tr key={p.id}>
-                            <td>{fmtFechaCorta(p.fecha)}</td>
-                            <td>{p.evento || "—"}</td>
-                            <td>{p.salon || "—"}</td>
-                            <td>{p.hora_inicio ? `${hhmm(p.hora_inicio)}–${fromMin(toMin(p.hora_inicio) + (p.duracion_min || 0))}` : "—"}</td>
-                            <td className="r">{p.pax}</td>
-                            <td className="r"><b>{piezasDePedido(p)}</b></td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )
-              )}
-
-              <div className="rep-foot">Generado el {generado} · Barceló Eventos &amp; Salones</div>
+              <div className="rep-foot" data-rep-block>Generado el {generado} · Barceló Eventos &amp; Salones</div>
             </div>
           )}
         </div>
