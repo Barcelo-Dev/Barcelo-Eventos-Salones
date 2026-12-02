@@ -56,6 +56,27 @@ function itemsDePedido(p: Pedido) {
   add("silla", p.silla_id, p.pax); add("bajaplato", p.bajaplato_id, p.pax); add("servilleta", p.servilleta_id, p.pax);
   return arr;
 }
+// Total de piezas de un pedido
+const piezasDePedido = (p: Pedido) => itemsDePedido(p).reduce((a, it) => a + it.cant, 0);
+// Mapa id -> categoría (etiqueta)
+const ARTICULO_CAT: Record<string, string> = (() => {
+  const m: Record<string, string> = {};
+  (Object.keys(CATALOGO) as (keyof typeof CATALOGO)[]).forEach((c) => CATALOGO[c].forEach((a) => { m[a.id] = CAT_LABEL[c as string]; }));
+  return m;
+})();
+// Sumatoria de artículos (id -> cantidad) sobre un conjunto de pedidos
+function articulosAgregados(ped: Pedido[]) {
+  const map: Record<string, number> = {};
+  const add = (id: string | null, c: number) => { if (id && c > 0) map[id] = (map[id] || 0) + c; };
+  ped.forEach((p) => {
+    add(p.centro1_id, p.centro1_cant); add(p.centro2_id, p.centro2_cant);
+    add(p.mantel1_id, p.mantel1_cant); add(p.mantel2_id, p.mantel2_cant);
+    add(p.cubre1_id, p.cubre1_cant); add(p.cubre2_id, p.cubre2_cant);
+    add(p.silla_id, p.pax); add(p.bajaplato_id, p.pax); add(p.servilleta_id, p.pax);
+  });
+  return Object.entries(map).map(([id, cant]) => ({ cat: ARTICULO_CAT[id] || "—", nombre: nombre(id), cant }))
+    .sort((a, b) => a.cat.localeCompare(b.cat) || a.nombre.localeCompare(b.nombre));
+}
 
 export default function ControlesPanel({ email, rol }: { email: string; rol?: string }) {
   const esAdmin = rol === "admin";
@@ -72,6 +93,7 @@ export default function ControlesPanel({ email, rol }: { email: string; rol?: st
 
   const fechas = useMemo(() => fechasDelMes(anio, mes), [anio, mes]);
   const fechaInicialForm = fechas.includes(hoyISO) ? hoyISO : fechas[0];
+  const [detalleDia, setDetalleDia] = useState(fechas.includes(hoyISO) ? hoyISO : fechas[0]);
 
   async function refrescar() {
     setLoading(true);
@@ -121,7 +143,7 @@ export default function ControlesPanel({ email, rol }: { email: string; rol?: st
         {loading ? <div className="empty">Cargando…</div> : tab === "pedidos" ? (
           <PedidosMes fechas={fechas} pedidosPorFecha={pedidosPorFecha} esAdmin={esAdmin} onEditar={(p) => setEditando(p)} onChange={refrescar} />
         ) : (
-          <DetalleTab fechas={fechas} esAdmin={esAdmin} />
+          <DetalleTab fechas={fechas} esAdmin={esAdmin} dia={detalleDia} setDia={setDetalleDia} />
         )}
       </div>
 
@@ -131,7 +153,7 @@ export default function ControlesPanel({ email, rol }: { email: string; rol?: st
       {editando && (
         <PedidoForm fecha={editando.fecha} pedido={editando} onClose={() => setEditando(null)} onSaved={() => { setEditando(null); refrescar(); }} />
       )}
-      {showReporte && <ReporteModal anio={anio} mes={mes} onClose={() => setShowReporte(false)} />}
+      {showReporte && <ReporteModal anio={anio} mes={mes} tipoInicial={tab === "detalle" ? "resumen-dia" : "eventos"} diaInicial={tab === "detalle" ? detalleDia : undefined} onClose={() => setShowReporte(false)} />}
     </section>
   );
 }
@@ -167,21 +189,34 @@ function EventoReporte({ p }: { p: Pedido }) {
   );
 }
 
-/* ---------------- Reporte de eventos (mañana o mes completo) ---------------- */
-function ReporteModal({ anio, mes, onClose }: { anio: number; mes: number; onClose: () => void }) {
-  const [modo, setModo] = useState<"manana" | "mes">("manana");
+/* ---------------- Reporte (eventos / resúmenes) ---------------- */
+type TipoReporte = "eventos" | "resumen-dia" | "resumen-mes" | "resumen-evento";
+function ReporteModal({ anio, mes, tipoInicial = "eventos", diaInicial, onClose }: {
+  anio: number; mes: number; tipoInicial?: TipoReporte; diaInicial?: string; onClose: () => void;
+}) {
   const manana = useMemo(() => { const d = new Date(); d.setDate(d.getDate() + 1); return fechaLocal(d); }, []);
   const fechasMes = useMemo(() => fechasDelMes(anio, mes), [anio, mes]);
+  const [tipo, setTipo] = useState<TipoReporte>(tipoInicial);
+  const [alcance, setAlcance] = useState<"manana" | "dia" | "mes">("manana"); // solo para "eventos"
+  const [dia, setDia] = useState(diaInicial || manana);
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [loading, setLoading] = useState(true);
   const [exportando, setExportando] = useState(false);
 
+  // ¿El reporte actual es por día (usa el selector de fecha)?
+  const usaDia = tipo === "resumen-dia" || (tipo === "eventos" && alcance === "dia");
+  // ¿El reporte actual es por mes?
+  const porMes = tipo === "resumen-mes" || tipo === "resumen-evento" || (tipo === "eventos" && alcance === "mes");
+
   useEffect(() => {
     let vivo = true; setLoading(true);
-    const pr = modo === "manana" ? listarPedidos(manana) : listarPedidosRango(fechasMes[0], fechasMes[fechasMes.length - 1]);
+    let pr: Promise<Pedido[]>;
+    if (tipo === "eventos" && alcance === "manana") pr = listarPedidos(manana);
+    else if (usaDia) pr = listarPedidos(dia);
+    else pr = listarPedidosRango(fechasMes[0], fechasMes[fechasMes.length - 1]);
     pr.then((p) => { if (vivo) { setPedidos(p); setLoading(false); } });
     return () => { vivo = false; };
-  }, [modo, manana, fechasMes]);
+  }, [tipo, alcance, dia, manana, fechasMes, usaDia]);
 
   async function exportarPDF() {
     const el = document.getElementById("reporte-print");
@@ -207,8 +242,8 @@ function ReporteModal({ anio, mes, onClose }: { anio: number; mes: number; onClo
         pdf.addImage(img, "JPEG", margin, position, usableW, imgH);
         heightLeft -= (pageH - margin);
       }
-      const archivo = modo === "manana" ? `reporte-eventos-${manana}` : `reporte-${MESES[mes].toLowerCase()}-${anio}`;
-      pdf.save(`${archivo}.pdf`);
+      const suf = usaDia ? dia : `${MESES[mes].toLowerCase()}-${anio}`;
+      pdf.save(`reporte-${tipo}-${suf}.pdf`);
     } catch (e: any) {
       alert("No se pudo generar el PDF: " + (e?.message || "error"));
     } finally {
@@ -218,24 +253,47 @@ function ReporteModal({ anio, mes, onClose }: { anio: number; mes: number; onClo
 
   const generado = new Date().toLocaleString("es-GT", { day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
-  // Para "mes": agrupar por fecha
+  // Agrupar por fecha (para eventos del mes)
   const porFecha: Record<string, Pedido[]> = {};
-  if (modo === "mes") pedidos.forEach((p) => { (porFecha[p.fecha] ||= []).push(p); });
-  const diasConEventos = modo === "mes" ? fechasMes.filter((f) => (porFecha[f] || []).length > 0) : [];
+  pedidos.forEach((p) => { (porFecha[p.fecha] ||= []).push(p); });
+  const diasConEventos = fechasMes.filter((f) => (porFecha[f] || []).length > 0);
+
+  // Datos de resúmenes
+  const agregados = (tipo === "resumen-dia" || tipo === "resumen-mes") ? articulosAgregados(pedidos) : [];
+  const totalPax = pedidos.reduce((a, p) => a + (p.pax || 0), 0);
+
+  // Encabezado
+  const encabezado = (() => {
+    if (tipo === "eventos") return { eyebrow: alcance === "mes" ? "Reporte mensual de eventos" : "Reporte de eventos", titulo: alcance === "mes" ? `${MESES[mes]} ${anio}` : fmtFechaLarga(alcance === "manana" ? manana : dia) };
+    if (tipo === "resumen-dia") return { eyebrow: "Resumen de pedidos del día", titulo: fmtFechaLarga(dia) };
+    if (tipo === "resumen-mes") return { eyebrow: "Resumen de pedidos del mes", titulo: `${MESES[mes]} ${anio}` };
+    return { eyebrow: "Resumen por evento", titulo: `${MESES[mes]} ${anio}` };
+  })();
 
   return (
     <div className="modal-bg open" onClick={(e) => { if ((e.target as HTMLElement).className === "modal-bg open") onClose(); }}>
       <div className="modal modal-rep">
         <div className="modal-head no-print">
-          <h3>Reporte de eventos</h3>
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <h3>Generar reporte</h3>
+          <button className="close-x" onClick={onClose}>×</button>
+        </div>
+        <div className="rep-controls no-print">
+          <label>Tipo</label>
+          <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoReporte)}>
+            <option value="eventos">Eventos (detalle)</option>
+            <option value="resumen-dia">Resumen por día</option>
+            <option value="resumen-mes">Resumen por mes</option>
+            <option value="resumen-evento">Resumen por evento</option>
+          </select>
+          {tipo === "eventos" && (
             <div className="rep-toggle">
-              <button className={modo === "manana" ? "active" : ""} onClick={() => setModo("manana")}>Mañana</button>
-              <button className={modo === "mes" ? "active" : ""} onClick={() => setModo("mes")}>Mes completo</button>
+              <button className={alcance === "manana" ? "active" : ""} onClick={() => setAlcance("manana")}>Mañana</button>
+              <button className={alcance === "dia" ? "active" : ""} onClick={() => setAlcance("dia")}>Día</button>
+              <button className={alcance === "mes" ? "active" : ""} onClick={() => setAlcance("mes")}>Mes</button>
             </div>
-            <button className="btn btn-primary btn-sm" onClick={exportarPDF} disabled={loading || exportando}>{exportando ? "Generando…" : "Exportar a PDF"}</button>
-            <button className="close-x" onClick={onClose}>×</button>
-          </div>
+          )}
+          {usaDia && <input type="date" value={dia} onChange={(e) => setDia(e.target.value)} />}
+          <button className="btn btn-primary btn-sm" style={{ marginLeft: "auto" }} onClick={exportarPDF} disabled={loading || exportando}>{exportando ? "Generando…" : "Exportar a PDF"}</button>
         </div>
         <div className="modal-body" style={{ background: "var(--ivory)" }}>
           {loading ? <div className="empty">Cargando…</div> : (
@@ -243,23 +301,67 @@ function ReporteModal({ anio, mes, onClose }: { anio: number; mes: number; onClo
               <div className="rep-head">
                 <img src="/assets/logo-blanco.png" alt="Barceló Guatemala City" />
                 <div className="rep-head-t">
-                  <div className="eyebrow">{modo === "manana" ? "Reporte de eventos" : "Reporte mensual de eventos"}</div>
-                  <h2 style={{ textTransform: "capitalize" }}>{modo === "manana" ? fmtFechaLarga(manana) : `${MESES[mes]} ${anio}`}</h2>
+                  <div className="eyebrow">{encabezado.eyebrow}</div>
+                  <h2 style={{ textTransform: "capitalize" }}>{encabezado.titulo}</h2>
                   <span>Hotel Barceló Guatemala City · Departamento Comercial · Banquetes</span>
                 </div>
               </div>
 
-              {modo === "manana" ? (
-                pedidos.length === 0 ? <p className="rep-vacio">No hay eventos programados para mañana.</p>
-                  : pedidos.map((p) => <EventoReporte key={p.id} p={p} />)
-              ) : (
-                diasConEventos.length === 0 ? <p className="rep-vacio">No hay eventos registrados en {MESES[mes]} {anio}.</p>
-                  : diasConEventos.map((f) => (
-                    <div key={f}>
-                      <div className="rep-daysep" style={{ textTransform: "capitalize" }}>{fmtFechaLarga(f)}</div>
-                      {porFecha[f].map((p) => <EventoReporte key={p.id} p={p} />)}
-                    </div>
-                  ))
+              {/* ---- EVENTOS (detalle) ---- */}
+              {tipo === "eventos" && (
+                porMes ? (
+                  diasConEventos.length === 0 ? <p className="rep-vacio">No hay eventos registrados en {MESES[mes]} {anio}.</p>
+                    : diasConEventos.map((f) => (
+                      <div key={f}>
+                        <div className="rep-daysep" style={{ textTransform: "capitalize" }}>{fmtFechaLarga(f)}</div>
+                        {porFecha[f].map((p) => <EventoReporte key={p.id} p={p} />)}
+                      </div>
+                    ))
+                ) : (
+                  pedidos.length === 0 ? <p className="rep-vacio">No hay eventos para esta fecha.</p>
+                    : pedidos.map((p) => <EventoReporte key={p.id} p={p} />)
+                )
+              )}
+
+              {/* ---- RESUMEN POR DÍA / POR MES (sumatoria de artículos) ---- */}
+              {(tipo === "resumen-dia" || tipo === "resumen-mes") && (
+                pedidos.length === 0 ? <p className="rep-vacio">No hay pedidos en este período.</p> : (
+                  <div style={{ padding: "18px 26px" }}>
+                    <div className="rep-tot">{pedidos.length} evento{pedidos.length === 1 ? "" : "s"} · {totalPax} personas en total</div>
+                    <table className="rep-items rep-items-full">
+                      <thead><tr><th>Categoría</th><th>Artículo</th><th className="r">Cantidad total</th></tr></thead>
+                      <tbody>
+                        {agregados.map((it, i) => (
+                          <tr key={i}><td>{it.cat}</td><td>{it.nombre}</td><td className="r"><b>{it.cant}</b></td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )
+              )}
+
+              {/* ---- RESUMEN POR EVENTO ---- */}
+              {tipo === "resumen-evento" && (
+                pedidos.length === 0 ? <p className="rep-vacio">No hay eventos en {MESES[mes]} {anio}.</p> : (
+                  <div style={{ padding: "18px 26px" }}>
+                    <div className="rep-tot">{pedidos.length} evento{pedidos.length === 1 ? "" : "s"} · {totalPax} personas en total</div>
+                    <table className="rep-items rep-items-full">
+                      <thead><tr><th>Fecha</th><th>Evento</th><th>Salón</th><th>Horario</th><th className="r">Pax</th><th className="r">Piezas</th></tr></thead>
+                      <tbody>
+                        {pedidos.map((p) => (
+                          <tr key={p.id}>
+                            <td>{fmtFechaCorta(p.fecha)}</td>
+                            <td>{p.evento || "—"}</td>
+                            <td>{p.salon || "—"}</td>
+                            <td>{p.hora_inicio ? `${hhmm(p.hora_inicio)}–${fromMin(toMin(p.hora_inicio) + (p.duracion_min || 0))}` : "—"}</td>
+                            <td className="r">{p.pax}</td>
+                            <td className="r"><b>{piezasDePedido(p)}</b></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )
               )}
 
               <div className="rep-foot">Generado el {generado} · Barceló Eventos &amp; Salones</div>
@@ -359,9 +461,7 @@ function FilasDia({ fecha, delDia, esAdmin, busy, onLiberar, onEditar }: {
 }
 
 /* ---------------- Detalle del pedido (resumen diario por fecha) ---------------- */
-function DetalleTab({ fechas, esAdmin }: { fechas: string[]; esAdmin: boolean }) {
-  const hoy = new Date().toISOString().split("T")[0];
-  const [dia, setDia] = useState(fechas.includes(hoy) ? hoy : fechas[0]);
+function DetalleTab({ fechas, esAdmin, dia, setDia }: { fechas: string[]; esAdmin: boolean; dia: string; setDia: (d: string) => void }) {
   const [disp, setDisp] = useState<Disponibilidad[]>([]);
   const [loading, setLoading] = useState(true);
 

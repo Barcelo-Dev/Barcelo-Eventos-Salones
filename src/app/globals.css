@@ -524,3 +524,11 @@
 .rep-toggle button:hover{color:var(--teal-d)}
 .rep-toggle button.active{background:var(--teal);color:#fff}
 .rep-daysep{background:var(--sky);color:var(--navy);font-family:var(--serif);font-size:17px;padding:10px 26px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+
+/* Reporte: barra de controles y tablas de resumen */
+.rep-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 24px;border-bottom:1px solid var(--line);background:var(--paper)}
+.rep-controls label{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.rep-controls select,.rep-controls input[type=date]{padding:8px 12px;border:1px solid var(--line);border-radius:10px;font-family:var(--sans);font-size:14px;font-weight:600;color:var(--ink);background:#fff;cursor:pointer}
+.rep-tot{font-size:14px;color:var(--ink-soft);margin-bottom:14px;padding-bottom:10px;border-bottom:2px solid var(--teal);font-weight:600}
+.rep-items-full{margin-top:0}
+.rep-items-full th{position:static}
