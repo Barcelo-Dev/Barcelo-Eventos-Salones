@@ -174,6 +174,7 @@ function ReporteModal({ anio, mes, onClose }: { anio: number; mes: number; onClo
   const fechasMes = useMemo(() => fechasDelMes(anio, mes), [anio, mes]);
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [loading, setLoading] = useState(true);
+  const [exportando, setExportando] = useState(false);
 
   useEffect(() => {
     let vivo = true; setLoading(true);
@@ -181,6 +182,39 @@ function ReporteModal({ anio, mes, onClose }: { anio: number; mes: number; onClo
     pr.then((p) => { if (vivo) { setPedidos(p); setLoading(false); } });
     return () => { vivo = false; };
   }, [modo, manana, fechasMes]);
+
+  async function exportarPDF() {
+    const el = document.getElementById("reporte-print");
+    if (!el) return;
+    setExportando(true);
+    try {
+      const [{ jsPDF }, { default: html2canvas }] = await Promise.all([import("jspdf"), import("html2canvas")]);
+      const canvas = await html2canvas(el, { scale: 2, backgroundColor: "#ffffff", useCORS: true, windowWidth: el.scrollWidth });
+      const img = canvas.toDataURL("image/jpeg", 0.95);
+      const pdf = new jsPDF("p", "pt", "letter"); // tamaño carta
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const margin = 24;
+      const usableW = pageW - margin * 2;
+      const imgH = (canvas.height * usableW) / canvas.width;
+      let heightLeft = imgH;
+      let position = margin;
+      pdf.addImage(img, "JPEG", margin, position, usableW, imgH);
+      heightLeft -= (pageH - margin);
+      while (heightLeft > 1) {
+        position -= (pageH - margin);
+        pdf.addPage();
+        pdf.addImage(img, "JPEG", margin, position, usableW, imgH);
+        heightLeft -= (pageH - margin);
+      }
+      const archivo = modo === "manana" ? `reporte-eventos-${manana}` : `reporte-${MESES[mes].toLowerCase()}-${anio}`;
+      pdf.save(`${archivo}.pdf`);
+    } catch (e: any) {
+      alert("No se pudo generar el PDF: " + (e?.message || "error"));
+    } finally {
+      setExportando(false);
+    }
+  }
 
   const generado = new Date().toLocaleString("es-GT", { day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -199,7 +233,7 @@ function ReporteModal({ anio, mes, onClose }: { anio: number; mes: number; onClo
               <button className={modo === "manana" ? "active" : ""} onClick={() => setModo("manana")}>Mañana</button>
               <button className={modo === "mes" ? "active" : ""} onClick={() => setModo("mes")}>Mes completo</button>
             </div>
-            <button className="btn btn-primary btn-sm" onClick={() => window.print()} disabled={loading}>Exportar a PDF</button>
+            <button className="btn btn-primary btn-sm" onClick={exportarPDF} disabled={loading || exportando}>{exportando ? "Generando…" : "Exportar a PDF"}</button>
             <button className="close-x" onClick={onClose}>×</button>
           </div>
         </div>
