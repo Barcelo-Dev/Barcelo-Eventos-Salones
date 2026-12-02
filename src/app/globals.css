@@ -517,3 +517,10 @@
   .no-print { display: none !important; }
   @page { margin: 12mm; }
 }
+
+/* Reporte: selector mañana/mes y separador de día */
+.rep-toggle{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.rep-toggle button{border:none;background:var(--paper);padding:8px 14px;font-family:var(--sans);font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
+.rep-toggle button:hover{color:var(--teal-d)}
+.rep-toggle button.active{background:var(--teal);color:#fff}
+.rep-daysep{background:var(--sky);color:var(--navy);font-family:var(--serif);font-size:17px;padding:10px 26px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}

@@ -131,31 +131,74 @@ export default function ControlesPanel({ email, rol }: { email: string; rol?: st
       {editando && (
         <PedidoForm fecha={editando.fecha} pedido={editando} onClose={() => setEditando(null)} onSaved={() => { setEditando(null); refrescar(); }} />
       )}
-      {showReporte && <ReporteModal onClose={() => setShowReporte(false)} />}
+      {showReporte && <ReporteModal anio={anio} mes={mes} onClose={() => setShowReporte(false)} />}
     </section>
   );
 }
 
-/* ---------------- Reporte de eventos de mañana (vista previa + PDF) ---------------- */
-function ReporteModal({ onClose }: { onClose: () => void }) {
+/* ---------------- Bloque de un evento en el reporte ---------------- */
+function EventoReporte({ p }: { p: Pedido }) {
+  const items = itemsDePedido(p);
+  const fin = fromMin(toMin(p.hora_inicio) + (p.duracion_min || 0));
+  return (
+    <div className="rep-event">
+      <div className="rep-event-head">
+        <h3>{p.evento || "Evento sin nombre"}</h3>
+        <span className="rep-horario">{p.hora_inicio ? `${hhmm(p.hora_inicio)} – ${fin}` : "—"}</span>
+      </div>
+      <div className="rep-meta">
+        <div><span>Salón</span>{p.salon || "—"}</div>
+        <div><span>Servicio</span>{p.servicio || "—"}</div>
+        <div><span>Personas</span>{p.pax} pax</div>
+        <div><span>Ejecutiva</span>{p.ejecutiva || "—"}</div>
+      </div>
+      <div className="rep-items-t">Mobiliario y mantelería a preparar</div>
+      {items.length === 0 ? <p className="rep-sinitems">Sin artículos registrados.</p> : (
+        <table className="rep-items">
+          <thead><tr><th>Categoría</th><th>Artículo</th><th className="r">Cantidad</th></tr></thead>
+          <tbody>
+            {items.map((it, i) => (
+              <tr key={i}><td>{it.cat}</td><td>{it.nombre}</td><td className="r">{it.cant}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+/* ---------------- Reporte de eventos (mañana o mes completo) ---------------- */
+function ReporteModal({ anio, mes, onClose }: { anio: number; mes: number; onClose: () => void }) {
+  const [modo, setModo] = useState<"manana" | "mes">("manana");
   const manana = useMemo(() => { const d = new Date(); d.setDate(d.getDate() + 1); return fechaLocal(d); }, []);
+  const fechasMes = useMemo(() => fechasDelMes(anio, mes), [anio, mes]);
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    let vivo = true;
-    listarPedidos(manana).then((p) => { if (vivo) { setPedidos(p); setLoading(false); } });
+    let vivo = true; setLoading(true);
+    const pr = modo === "manana" ? listarPedidos(manana) : listarPedidosRango(fechasMes[0], fechasMes[fechasMes.length - 1]);
+    pr.then((p) => { if (vivo) { setPedidos(p); setLoading(false); } });
     return () => { vivo = false; };
-  }, [manana]);
+  }, [modo, manana, fechasMes]);
 
   const generado = new Date().toLocaleString("es-GT", { day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+  // Para "mes": agrupar por fecha
+  const porFecha: Record<string, Pedido[]> = {};
+  if (modo === "mes") pedidos.forEach((p) => { (porFecha[p.fecha] ||= []).push(p); });
+  const diasConEventos = modo === "mes" ? fechasMes.filter((f) => (porFecha[f] || []).length > 0) : [];
 
   return (
     <div className="modal-bg open" onClick={(e) => { if ((e.target as HTMLElement).className === "modal-bg open") onClose(); }}>
       <div className="modal modal-rep">
         <div className="modal-head no-print">
-          <h3>Reporte de eventos · mañana</h3>
+          <h3>Reporte de eventos</h3>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <div className="rep-toggle">
+              <button className={modo === "manana" ? "active" : ""} onClick={() => setModo("manana")}>Mañana</button>
+              <button className={modo === "mes" ? "active" : ""} onClick={() => setModo("mes")}>Mes completo</button>
+            </div>
             <button className="btn btn-primary btn-sm" onClick={() => window.print()} disabled={loading}>Exportar a PDF</button>
             <button className="close-x" onClick={onClose}>×</button>
           </div>
@@ -166,43 +209,24 @@ function ReporteModal({ onClose }: { onClose: () => void }) {
               <div className="rep-head">
                 <img src="/assets/logo-blanco.png" alt="Barceló Guatemala City" />
                 <div className="rep-head-t">
-                  <div className="eyebrow">Reporte de eventos</div>
-                  <h2 style={{ textTransform: "capitalize" }}>{fmtFechaLarga(manana)}</h2>
+                  <div className="eyebrow">{modo === "manana" ? "Reporte de eventos" : "Reporte mensual de eventos"}</div>
+                  <h2 style={{ textTransform: "capitalize" }}>{modo === "manana" ? fmtFechaLarga(manana) : `${MESES[mes]} ${anio}`}</h2>
                   <span>Hotel Barceló Guatemala City · Departamento Comercial · Banquetes</span>
                 </div>
               </div>
 
-              {pedidos.length === 0 ? (
-                <p className="rep-vacio">No hay eventos programados para mañana.</p>
-              ) : pedidos.map((p) => {
-                const items = itemsDePedido(p);
-                const fin = fromMin(toMin(p.hora_inicio) + (p.duracion_min || 0));
-                return (
-                  <div className="rep-event" key={p.id}>
-                    <div className="rep-event-head">
-                      <h3>{p.evento || "Evento sin nombre"}</h3>
-                      <span className="rep-horario">{p.hora_inicio ? `${hhmm(p.hora_inicio)} – ${fin}` : "—"}</span>
+              {modo === "manana" ? (
+                pedidos.length === 0 ? <p className="rep-vacio">No hay eventos programados para mañana.</p>
+                  : pedidos.map((p) => <EventoReporte key={p.id} p={p} />)
+              ) : (
+                diasConEventos.length === 0 ? <p className="rep-vacio">No hay eventos registrados en {MESES[mes]} {anio}.</p>
+                  : diasConEventos.map((f) => (
+                    <div key={f}>
+                      <div className="rep-daysep" style={{ textTransform: "capitalize" }}>{fmtFechaLarga(f)}</div>
+                      {porFecha[f].map((p) => <EventoReporte key={p.id} p={p} />)}
                     </div>
-                    <div className="rep-meta">
-                      <div><span>Salón</span>{p.salon || "—"}</div>
-                      <div><span>Servicio</span>{p.servicio || "—"}</div>
-                      <div><span>Personas</span>{p.pax} pax</div>
-                      <div><span>Ejecutiva</span>{p.ejecutiva || "—"}</div>
-                    </div>
-                    <div className="rep-items-t">Mobiliario y mantelería a preparar</div>
-                    {items.length === 0 ? <p className="rep-sinitems">Sin artículos registrados.</p> : (
-                      <table className="rep-items">
-                        <thead><tr><th>Categoría</th><th>Artículo</th><th className="r">Cantidad</th></tr></thead>
-                        <tbody>
-                          {items.map((it, i) => (
-                            <tr key={i}><td>{it.cat}</td><td>{it.nombre}</td><td className="r">{it.cant}</td></tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-                  </div>
-                );
-              })}
+                  ))
+              )}
 
               <div className="rep-foot">Generado el {generado} · Barceló Eventos &amp; Salones</div>
             </div>
