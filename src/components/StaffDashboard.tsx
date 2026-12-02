@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import type { Cotizacion, Visita, LineItem, Estado } from "@/lib/types";
 import { SALONES, TIPOS_EVENTO } from "@/lib/salones";
 import { money, fmtDate, STATUS_META, calcTotals } from "@/lib/format";
-import { actualizarCotizacion } from "@/app/personal/actions";
+import { actualizarCotizacion, eliminarCotizacion } from "@/app/personal/actions";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 
 const CHART_COLORS = ["#157F9F", "#1C4F70", "#2F94AE", "#3D474C", "#5B6A70", "#26708A", "#8FB9C6"];
@@ -38,6 +38,13 @@ export default function StaffDashboard({ initialQuotes = [], visitas = [], email
     await getSupabaseBrowser().auth.signOut();
     router.push("/personal/login");
     router.refresh();
+  }
+
+  async function borrarCotizacion(e: React.MouseEvent, q: Cotizacion) {
+    e.stopPropagation();
+    if (!confirm(`¿Eliminar la cotización ${q.ref} de ${q.nombre} ${q.apellido}? Esta acción no se puede deshacer.`)) return;
+    const r = await eliminarCotizacion(q.id);
+    if (r.ok) router.refresh(); else alert(r.error);
   }
 
   // ----- métricas -----
@@ -162,7 +169,7 @@ export default function StaffDashboard({ initialQuotes = [], visitas = [], email
             <div className="empty">Aún no hay cotizaciones. Cuando un cliente genere una proforma, aparecerá aquí.</div>
           ) : (
             <table className="staff-table">
-              <thead><tr><th>Referencia</th><th>Cliente</th><th>Evento</th><th>Salón</th><th>Fecha</th><th>Pax</th><th>Total</th><th>Estado</th></tr></thead>
+              <thead><tr><th>Referencia</th><th>Cliente</th><th>Evento</th><th>Salón</th><th>Fecha</th><th>Pax</th><th>Total</th><th>Estado</th>{rol === "admin" && <th></th>}</tr></thead>
               <tbody>
                 {quotes.map((q) => (
                   <tr className="clickable" key={q.id} onClick={() => setEditing(q)}>
@@ -171,6 +178,7 @@ export default function StaffDashboard({ initialQuotes = [], visitas = [], email
                     <td>{q.tipo}</td><td>{q.salon_nombre}{q.apartado && q.apartado !== "Salón completo" ? <><br /><small style={{ color: "var(--muted)" }}>{q.apartado}</small></> : ""}</td><td>{fmtDate(q.fecha)}</td><td>{q.pax}</td>
                     <td>{money(calcTotals(q).total)}</td>
                     <td><span className={`badge ${q.status}`}>{STATUS_META[q.status]?.label ?? q.status}</span></td>
+                    {rol === "admin" && <td style={{ textAlign: "right", whiteSpace: "nowrap" }}><button className="xls-free" style={{ color: "#B0413B" }} onClick={(e) => borrarCotizacion(e, q)}>Eliminar</button></td>}
                   </tr>
                 ))}
               </tbody>

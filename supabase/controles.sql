@@ -384,6 +384,15 @@ grant execute on function liberar_pedido(uuid) to authenticated;
 grant execute on function actualizar_pedido(uuid,jsonb) to authenticated;
 grant execute on function es_admin() to authenticated;
 
+-- ---------- Eliminar una cotización: SOLO administrador ----------
+create or replace function eliminar_cotizacion(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not es_admin() then raise exception 'Solo un administrador puede eliminar cotizaciones'; end if;
+  delete from cotizaciones where id = p_id;
+end; $$;
+grant execute on function eliminar_cotizacion(uuid) to authenticated;
+
 -- =========================================================================
 --  BOOTSTRAP DEL PRIMER ADMINISTRADOR (ejecutar UNA vez, ajustando el correo)
 --  Marca como admin a un usuario existente. Debe volver a iniciar sesión

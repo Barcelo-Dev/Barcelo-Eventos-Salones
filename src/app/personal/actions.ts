@@ -22,6 +22,18 @@ export async function listarVisitas(): Promise<Visita[]> {
   return (data as Visita[]) ?? [];
 }
 
+export async function eliminarCotizacion(id: string) {
+  try {
+    const { supabase } = await requireUser();
+    const { error } = await supabase.rpc("eliminar_cotizacion", { p_id: id });
+    if (error) return { ok: false as const, error: error.message };
+    revalidatePath("/personal");
+    return { ok: true as const };
+  } catch (e: any) {
+    return { ok: false as const, error: e.message ?? "Error al eliminar la cotización" };
+  }
+}
+
 export async function actualizarCotizacion(id: string, patch: Partial<Cotizacion>) {
   try {
     const { supabase } = await requireUser();
