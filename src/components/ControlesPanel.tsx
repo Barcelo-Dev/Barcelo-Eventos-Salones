@@ -539,10 +539,16 @@ function DetalleTab({ fechas, esAdmin, dia, setDia }: { fechas: string[]; esAdmi
   }, [dia, fechas]);
 
   async function cambiarExistencia(id: string, patch: { stock_base?: number; limpieza_min?: number }) {
-    setDisp((prev) => prev.map((x) => (x.id === id ? { ...x, ...patch } : x))); // optimista
+    // Actualización local inmediata (sin recargar la tabla): evita el "parpadeo"
+    // que interrumpía la edición. El saldo se recalcula al vuelo para el stock.
+    setDisp((prev) => prev.map((x) => {
+      if (x.id !== id) return x;
+      const next = { ...x, ...patch };
+      if (typeof patch.stock_base === "number") next.saldo = patch.stock_base - next.solicitado;
+      return next;
+    }));
     const r = await actualizarExistencia(id, patch);
-    if (!r.ok) alert(r.error);
-    cargar(); // recalcula saldos
+    if (!r.ok) { alert(r.error); cargar(); } // solo recarga si hubo error, para revertir
   }
 
   const rows = useMemo(() => disp.map((d) => ({ ...d, faltante: d.saldo < 0 ? -d.saldo : 0 })), [disp]);

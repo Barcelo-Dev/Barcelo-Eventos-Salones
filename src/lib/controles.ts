@@ -2,7 +2,7 @@
 export type ArticuloCat = { id: string; articulo: string };
 
 export const EJECUTIVAS: string[] = ["Aury", "Daniela", "Delia", "Fátima", "Lucy", "Madelyn", "Sandy", "Siomara"];
-export const SALONES_CTRL: string[] = ["El Dorado", "Reyes", "Jardín", "Zacapa", "Cobán", "Flores", "Las Naciones", "Naciones I-III", "Naciones IV-V", "Naciones VI", "Piedras Negras", "Piedras Negras I-II", "Piedras Negras III-IV", "Piedras Negras I", "Piedras Negras II", "Piedras Negras III", "Piedras Negras IV", "Xelajú", "Xelajú I-II", "Xelajú III-IV", "Xelajú I", "Xelajú II", "Xelajú III", "Xelajú IV"];
+export const SALONES_CTRL: string[] = ["El Dorado", "Reyes", "Jardín", "Zacapa", "Cobán", "Flores", "Las Naciones", "Naciones I-III", "Naciones IV-V", "Naciones VI", "Piedras Negras", "Piedras Negras I-II", "Piedras Negras III-IV", "Piedras Negras I", "Piedras Negras II", "Piedras Negras III", "Piedras Negras IV", "Xelajú", "Xelajú I-II", "Xelajú III-IV", "Xelajú I", "Xelajú II", "Xelajú III", "Xelajú IV", "Domicilio"];
 export const SERVICIOS: string[] = ["Desayuno", "Almuerzo", "Cena"];
 
 export const CATALOGO: Record<string, ArticuloCat[]> = {
