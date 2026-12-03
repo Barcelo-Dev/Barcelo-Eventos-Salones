@@ -11,6 +11,7 @@ function celdaDiseno(pares: Par[]) {
 }
 import type { Pedido, Disponibilidad, NuevoPedido } from "@/lib/controles-types";
 import { listarPedidos, listarPedidosRango, disponibilidadFecha, crearPedido, actualizarPedido, liberarPedido, actualizarExistencia } from "@/app/controles/actions";
+import { getSupabaseBrowser } from "@/lib/supabase/client";
 
 // Horas en formato 24h (HH:MM)
 const hhmm = (t: string | null | undefined) => (t || "").slice(0, 5);
@@ -222,8 +223,8 @@ function EventoReporte({ p }: { p: Pedido }) {
 
 /* ---------------- Reporte (eventos / resúmenes) ---------------- */
 type TipoReporte = "eventos" | "resumen-dia" | "resumen-mes" | "resumen-evento";
-function ReporteModal({ anio, mes, tipoInicial = "eventos", diaInicial, onClose }: {
-  anio: number; mes: number; tipoInicial?: TipoReporte; diaInicial?: string; onClose: () => void;
+function ReporteContenido({ anio, mes, tipoInicial = "eventos", diaInicial }: {
+  anio: number; mes: number; tipoInicial?: TipoReporte; diaInicial?: string;
 }) {
   const manana = useMemo(() => { const d = new Date(); d.setDate(d.getDate() + 1); return fechaLocal(d); }, []);
   const fechasMes = useMemo(() => fechasDelMes(anio, mes), [anio, mes]);
@@ -389,12 +390,7 @@ function ReporteModal({ anio, mes, tipoInicial = "eventos", diaInicial, onClose 
   })();
 
   return (
-    <div className="modal-bg open" onClick={(e) => { if ((e.target as HTMLElement).className === "modal-bg open") onClose(); }}>
-      <div className="modal modal-rep">
-        <div className="modal-head no-print">
-          <h3>Generar reporte</h3>
-          <button className="close-x" onClick={onClose}>×</button>
-        </div>
+    <>
         <div className="rep-controls no-print">
           <label>Tipo</label>
           <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoReporte)}>
@@ -462,8 +458,61 @@ function ReporteModal({ anio, mes, tipoInicial = "eventos", diaInicial, onClose 
             </div>
           )}
         </div>
+    </>
+  );
+}
+
+/* ---------------- Modal "Generar reporte" (desde Controles) ---------------- */
+function ReporteModal({ anio, mes, tipoInicial, diaInicial, onClose }: {
+  anio: number; mes: number; tipoInicial?: TipoReporte; diaInicial?: string; onClose: () => void;
+}) {
+  return (
+    <div className="modal-bg open" onClick={(e) => { if ((e.target as HTMLElement).className === "modal-bg open") onClose(); }}>
+      <div className="modal modal-rep">
+        <div className="modal-head no-print">
+          <h3>Generar reporte</h3>
+          <button className="close-x" onClick={onClose}>×</button>
+        </div>
+        <ReporteContenido anio={anio} mes={mes} tipoInicial={tipoInicial} diaInicial={diaInicial} />
       </div>
     </div>
+  );
+}
+
+/* ---------------- Vista de solo reportes (rol "reporte") ---------------- */
+export function ReportesView({ email }: { email: string }) {
+  const now = new Date();
+  const [anio, setAnio] = useState(ANIO_ACTUAL);
+  const [mes, setMes] = useState(now.getMonth());
+  async function salir() {
+    await getSupabaseBrowser().auth.signOut().catch(() => {});
+    window.location.href = "/personal/login";
+  }
+  return (
+    <section className="section">
+      <div className="wrap wrap-xwide">
+        <div className="staff-bar">
+          <div>
+            <div className="eyebrow">Reportes · {email}</div>
+            <h2 style={{ fontSize: 34 }}>Reportes de banquetes</h2>
+          </div>
+          <button className="btn btn-ghost" onClick={salir}>Cerrar sesión</button>
+        </div>
+        <div className="ctrl-monthbar">
+          <label>Mes</label>
+          <select value={mes} onChange={(e) => setMes(Number(e.target.value))}>
+            {MESES.map((m, i) => <option key={i} value={i}>{m}</option>)}
+          </select>
+          <label>Año</label>
+          <select value={anio} onChange={(e) => setAnio(Number(e.target.value))}>
+            {ANIOS.map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
+        </div>
+        <div className="rep-standalone">
+          <ReporteContenido anio={anio} mes={mes} />
+        </div>
+      </div>
+    </section>
   );
 }
 

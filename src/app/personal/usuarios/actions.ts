@@ -1,7 +1,10 @@
 "use server";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { emailDeUsuario, DOMINIO_USUARIOS, APP_ID } from "@/lib/auth";
+import { emailDeUsuario, DOMINIO_USUARIOS, APP_ID, rolDe, type Rol } from "@/lib/auth";
+
+// Normaliza el rol recibido del formulario a uno de los tres roles válidos.
+const nr = (r: string): Rol => (r === "admin" ? "admin" : r === "reporte" ? "reporte" : "normal");
 
 async function requireAdmin() {
   const s = getSupabaseServer();
@@ -11,7 +14,7 @@ async function requireAdmin() {
   return user;
 }
 
-export type UsuarioRow = { id: string; usuario: string; nombre: string; rol: "admin" | "normal"; creado: string };
+export type UsuarioRow = { id: string; usuario: string; nombre: string; rol: Rol; creado: string };
 
 export async function listarUsuarios(): Promise<UsuarioRow[]> {
   await requireAdmin();
@@ -25,7 +28,7 @@ export async function listarUsuarios(): Promise<UsuarioRow[]> {
     id: u.id,
     usuario: (u.app_metadata as any)?.usuario || (u.email || "").split("@")[0],
     nombre: (u.user_metadata as any)?.nombre || "",
-    rol: ((u.app_metadata as any)?.rol === "admin" ? "admin" : "normal") as "admin" | "normal",
+    rol: rolDe(u.app_metadata),
     creado: u.created_at || "",
   })).sort((a, b) => a.usuario.localeCompare(b.usuario));
 }
@@ -37,7 +40,7 @@ export async function crearUsuario(input: { usuario: string; nombre: string; pas
     if (!/^[a-z0-9._-]{3,}$/.test(usuario)) return { ok: false as const, error: "El usuario debe tener al menos 3 caracteres (letras, números, punto, guion)." };
     if ((input.password || "").length < 6) return { ok: false as const, error: "La contraseña debe tener al menos 6 caracteres." };
     const admin = getSupabaseAdmin();
-    const rol = input.rol === "admin" ? "admin" : "normal";
+    const rol = nr(input.rol);
     const { error } = await admin.auth.admin.createUser({
       email: emailDeUsuario(usuario), password: input.password, email_confirm: true,
       app_metadata: { rol, usuario, app: APP_ID }, user_metadata: { nombre: input.nombre.trim() },
@@ -52,7 +55,7 @@ export async function actualizarUsuario(id: string, input: { usuario: string; no
     const me = await requireAdmin();
     const usuario = input.usuario.trim().toLowerCase();
     if (!/^[a-z0-9._-]{3,}$/.test(usuario)) return { ok: false as const, error: "El usuario debe tener al menos 3 caracteres (letras, números, punto, guion)." };
-    const rol = input.rol === "admin" ? "admin" : "normal";
+    const rol = nr(input.rol);
     if (me.id === id && rol !== "admin") return { ok: false as const, error: "No puedes quitarte a ti mismo el rol de administrador." };
     if (input.password && input.password.length < 6) return { ok: false as const, error: "La contraseña debe tener al menos 6 caracteres." };
 
@@ -80,7 +83,7 @@ export async function cambiarRol(id: string, rol: string) {
     const admin = getSupabaseAdmin();
     const { data: u } = await admin.auth.admin.getUserById(id);
     const usuario = (u?.user?.app_metadata as any)?.usuario || (u?.user?.email || "").split("@")[0];
-    const { error } = await admin.auth.admin.updateUserById(id, { app_metadata: { rol: rol === "admin" ? "admin" : "normal", usuario, app: APP_ID } });
+    const { error } = await admin.auth.admin.updateUserById(id, { app_metadata: { rol: nr(rol), usuario, app: APP_ID } });
     if (error) return { ok: false as const, error: error.message };
     return { ok: true as const };
   } catch (e: any) { return { ok: false as const, error: e.message ?? "Error al cambiar el rol" }; }

@@ -552,3 +552,8 @@
 .xls-wrap.has-toolbar{margin-top:0;border-radius:0 0 12px 12px}
 .tbl-noresult{text-align:center;color:var(--muted);padding:34px 20px;background:var(--paper);border:1px solid var(--line);border-top:none;border-radius:0 0 12px 12px;font-size:14px}
 @media(max-width:720px){.tbl-search{flex:1 1 100%;max-width:none}.tbl-clear{margin-left:0}}
+
+/* ---------- Vista de reportes a pantalla completa (rol "reporte") ---------- */
+.rep-standalone{margin-top:14px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+.rep-standalone .rep-controls{border-radius:0}
+.rep-standalone .modal-body{background:var(--ivory)}

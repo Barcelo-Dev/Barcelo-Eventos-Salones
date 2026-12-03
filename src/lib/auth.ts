@@ -6,3 +6,13 @@ export const APP_ID = "barcelo-eventos";
 export const emailDeUsuario = (u: string) =>
   u.includes("@") ? u.trim().toLowerCase() : `${u.trim().toLowerCase()}@${DOMINIO_USUARIOS}`;
 export const usuarioDeEmail = (e: string | null | undefined) => (e || "").split("@")[0];
+
+// Roles de la aplicación:
+//  - admin    : controla todo (pedidos, inventario, usuarios, cotizaciones, reportes)
+//  - normal   : rol "ejecutiva" (registra y consulta pedidos; no gestiona usuarios)
+//  - reporte  : solo puede entrar al modo reporte (ver y generar reportes)
+export type Rol = "admin" | "normal" | "reporte";
+export const rolDe = (appMetadata: any): Rol => {
+  const r = (appMetadata as any)?.rol;
+  return r === "admin" ? "admin" : r === "reporte" ? "reporte" : "normal";
+};

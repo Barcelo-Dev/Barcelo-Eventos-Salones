@@ -4,7 +4,8 @@ import { listarUsuarios, crearUsuario, actualizarUsuario, eliminarUsuario, type 
 import PasswordInput from "@/components/PasswordInput";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 
-const ROL_LABEL: Record<string, string> = { admin: "Administrador", normal: "Usuario normal" };
+const ROL_LABEL: Record<string, string> = { admin: "Administrador", normal: "Ejecutiva", reporte: "Solo reportes" };
+const ROL_BADGE: Record<string, string> = { admin: "confirmada", normal: "solicitada", reporte: "cotizada" };
 
 export default function UsuariosPanel() {
   const [usuarios, setUsuarios] = useState<UsuarioRow[]>([]);
@@ -48,7 +49,7 @@ export default function UsuariosPanel() {
                 <tr key={u.id}>
                   <td><b>{u.usuario}</b></td>
                   <td>{u.nombre || "—"}</td>
-                  <td><span className={`badge ${u.rol === "admin" ? "confirmada" : "solicitada"}`}>{ROL_LABEL[u.rol]}</span></td>
+                  <td><span className={`badge ${ROL_BADGE[u.rol] || "solicitada"}`}>{ROL_LABEL[u.rol] || u.rol}</span></td>
                   <td>{u.creado ? new Date(u.creado).toLocaleDateString("es-GT") : "—"}</td>
                   <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                     <button className="xls-free" onClick={() => setEditando(u)}>Editar</button>{" "}
@@ -102,12 +103,17 @@ function UsuarioForm({ usuario: edit, onClose, onSaved }: { usuario?: UsuarioRow
             <div className="field"><label>Contraseña {editMode ? "" : <span className="req">*</span>}</label><PasswordInput value={password} onChange={setPassword} placeholder={editMode ? "Dejar en blanco para no cambiar" : "Mínimo 6 caracteres"} autoComplete="new-password" /></div>
             <div className="field"><label>Rol</label>
               <select value={rol} onChange={(e) => setRol(e.target.value)}>
-                <option value="normal">Usuario normal</option>
+                <option value="normal">Ejecutiva (usuario normal)</option>
+                <option value="reporte">Solo reportes</option>
                 <option value="admin">Administrador</option>
               </select>
             </div>
           </div>
-          <p className="form-hint" style={{ borderTop: "none", paddingTop: 0 }}>El administrador puede liberar y editar pedidos e inventario. El usuario normal puede registrar y consultar.</p>
+          <p className="form-hint" style={{ borderTop: "none", paddingTop: 0 }}>
+            <b>Administrador:</b> controla todo (pedidos, inventario, usuarios, cotizaciones y reportes).<br />
+            <b>Ejecutiva:</b> registra y consulta pedidos; edita y libera los suyos.<br />
+            <b>Solo reportes:</b> al entrar ve únicamente la pantalla de reportes y puede generarlos.
+          </p>
           {err && <p style={{ color: "#B0413B", fontSize: 14, marginTop: 10 }}>{err}</p>}
         </div>
         <div className="modal-foot">
