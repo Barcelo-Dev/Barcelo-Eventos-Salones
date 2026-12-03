@@ -78,6 +78,37 @@ function articulosAgregados(ped: Pedido[]) {
     .sort((a, b) => a.cat.localeCompare(b.cat) || a.nombre.localeCompare(b.nombre));
 }
 
+/* ---------------- Barra de búsqueda + filtros por columna (reutilizable) ---------------- */
+function IconBuscar() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" />
+    </svg>
+  );
+}
+function TablaToolbar({ q, setQ, placeholder, flush, hayFiltros, onLimpiar, children }: {
+  q: string; setQ: (v: string) => void; placeholder: string; flush?: boolean;
+  hayFiltros: boolean; onLimpiar: () => void; children: React.ReactNode;
+}) {
+  return (
+    <div className={`tbl-toolbar ${flush ? "tbl-flush" : ""}`}>
+      <div className="tbl-search">
+        <IconBuscar />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} />
+      </div>
+      {children}
+      {hayFiltros && <button className="tbl-clear" onClick={onLimpiar}>Limpiar filtros</button>}
+    </div>
+  );
+}
+function FiltroSelect({ value, onChange, children }: { value: string; onChange: (v: string) => void; children: React.ReactNode }) {
+  return (
+    <div className="tbl-filter">
+      <select className={value ? "on" : ""} value={value} onChange={(e) => onChange(e.target.value)}>{children}</select>
+    </div>
+  );
+}
+
 export default function ControlesPanel({ email, rol }: { email: string; rol?: string }) {
   const esAdmin = rol === "admin";
   const now = new Date();
@@ -442,6 +473,12 @@ function PedidosMes({ fechas, pedidosPorFecha, esAdmin, email, onEditar, onChang
   onEditar: (p: Pedido) => void; onChange: () => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const [fEjec, setFEjec] = useState("");
+  const [fSalon, setFSalon] = useState("");
+  const [fServ, setFServ] = useState("");
+  const [fEstado, setFEstado] = useState(""); // "", "editable", "bloqueado"
+
   async function liberar(p: Pedido) {
     if (!confirm(`¿Liberar el pedido "${p.evento || "sin nombre"}"? Devuelve las piezas al inventario del día.`)) return;
     setBusy(p.id);
@@ -450,13 +487,69 @@ function PedidosMes({ fechas, pedidosPorFecha, esAdmin, email, onEditar, onChang
     if (r.ok) onChange(); else alert(r.error);
   }
 
-  const diasConPedidos = fechas.filter((f) => (pedidosPorFecha[f] || []).length > 0);
-  if (!diasConPedidos.length) {
+  // Lista plana de todos los pedidos del mes (para armar los filtros y buscar)
+  const todos = useMemo(() => fechas.flatMap((f) => pedidosPorFecha[f] || []), [fechas, pedidosPorFecha]);
+  const ejecutivas = useMemo(() => Array.from(new Set(todos.map((p) => p.ejecutiva).filter(Boolean) as string[])).sort(), [todos]);
+  const salones = useMemo(() => Array.from(new Set(todos.map((p) => p.salon).filter(Boolean) as string[])).sort(), [todos]);
+  const servicios = useMemo(() => Array.from(new Set(todos.map((p) => p.servicio).filter(Boolean) as string[])).sort(), [todos]);
+  const puedeEditar = (p: Pedido) => esAdmin || p.creado_por === email;
+
+  // Pedidos filtrados, re-agrupados por fecha
+  const filtrados = useMemo(() => {
+    const term = q.toLowerCase().trim();
+    const g: Record<string, Pedido[]> = {};
+    todos.forEach((p) => {
+      if (term) {
+        const texto = [p.evento, p.ejecutiva, p.salon, p.servicio, ...itemsDePedido(p).map((i) => i.nombre)].join(" ").toLowerCase();
+        if (!texto.includes(term)) return;
+      }
+      if (fEjec && p.ejecutiva !== fEjec) return;
+      if (fSalon && p.salon !== fSalon) return;
+      if (fServ && p.servicio !== fServ) return;
+      if (fEstado === "editable" && !puedeEditar(p)) return;
+      if (fEstado === "bloqueado" && puedeEditar(p)) return;
+      (g[p.fecha] ||= []).push(p);
+    });
+    return g;
+  // eslint-disable-next-line
+  }, [todos, q, fEjec, fSalon, fServ, fEstado, esAdmin, email]);
+
+  const hayFiltros = !!(q || fEjec || fSalon || fServ || fEstado);
+  const limpiar = () => { setQ(""); setFEjec(""); setFSalon(""); setFServ(""); setFEstado(""); };
+
+  if (!todos.length) {
     return <div className="empty">No hay pedidos en este mes. Use “+ Nuevo pedido” para registrar el primero.</div>;
   }
 
+  const diasConPedidos = fechas.filter((f) => (filtrados[f] || []).length > 0);
+
+  const toolbar = (
+    <TablaToolbar q={q} setQ={setQ} placeholder="Buscar evento, salón, artículo…" hayFiltros={hayFiltros} onLimpiar={limpiar}>
+      <FiltroSelect value={fEjec} onChange={setFEjec}>
+        <option value="">Ejecutiva</option>{ejecutivas.map((x) => <option key={x} value={x}>{x}</option>)}
+      </FiltroSelect>
+      <FiltroSelect value={fSalon} onChange={setFSalon}>
+        <option value="">Salón</option>{salones.map((x) => <option key={x} value={x}>{x}</option>)}
+      </FiltroSelect>
+      <FiltroSelect value={fServ} onChange={setFServ}>
+        <option value="">Servicio</option>{servicios.map((x) => <option key={x} value={x}>{x}</option>)}
+      </FiltroSelect>
+      <FiltroSelect value={fEstado} onChange={setFEstado}>
+        <option value="">Estado</option>
+        <option value="editable">Editables</option>
+        <option value="bloqueado">Bloqueados</option>
+      </FiltroSelect>
+    </TablaToolbar>
+  );
+
+  if (!diasConPedidos.length) {
+    return <>{toolbar}<div className="tbl-noresult">Ningún pedido coincide con la búsqueda o los filtros.</div></>;
+  }
+
   return (
-    <div className="xls-wrap">
+    <>
+    {toolbar}
+    <div className="xls-wrap has-toolbar">
       <table className="xls-table ped-table">
         <colgroup>
           <col style={{ width: "4%" }} /><col style={{ width: "8%" }} /><col style={{ width: "13%" }} />
@@ -473,12 +566,13 @@ function PedidosMes({ fechas, pedidosPorFecha, esAdmin, email, onEditar, onChang
         </thead>
         <tbody>
           {diasConPedidos.map((fecha) => (
-            <FilasDia key={fecha} fecha={fecha} delDia={pedidosPorFecha[fecha]}
+            <FilasDia key={fecha} fecha={fecha} delDia={filtrados[fecha]}
               esAdmin={esAdmin} email={email} busy={busy} onLiberar={liberar} onEditar={onEditar} />
           ))}
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 
@@ -527,6 +621,9 @@ function FilasDia({ fecha, delDia, esAdmin, email, busy, onLiberar, onEditar }: 
 function DetalleTab({ fechas, esAdmin, dia, setDia }: { fechas: string[]; esAdmin: boolean; dia: string; setDia: (d: string) => void }) {
   const [disp, setDisp] = useState<Disponibilidad[]>([]);
   const [loading, setLoading] = useState(true);
+  const [q, setQ] = useState("");
+  const [fCat, setFCat] = useState("");
+  const [fSem, setFSem] = useState(""); // "", "ok", "warn", "bad"
 
   async function cargar(d = dia) {
     setLoading(true);
@@ -553,6 +650,19 @@ function DetalleTab({ fechas, esAdmin, dia, setDia }: { fechas: string[]; esAdmi
 
   const rows = useMemo(() => disp.map((d) => ({ ...d, faltante: d.saldo < 0 ? -d.saldo : 0 })), [disp]);
 
+  const cats = useMemo(() => Array.from(new Set(disp.map((d) => d.categoria))), [disp]);
+  const rowsFiltradas = useMemo(() => {
+    const term = q.toLowerCase().trim();
+    return rows.filter((d) => {
+      if (term && !`${CAT_LABEL[d.categoria] ?? d.categoria} ${d.articulo}`.toLowerCase().includes(term)) return false;
+      if (fCat && d.categoria !== fCat) return false;
+      if (fSem && semaforo(d.saldo) !== fSem) return false;
+      return true;
+    });
+  }, [rows, q, fCat, fSem]);
+  const hayFiltros = !!(q || fCat || fSem);
+  const limpiar = () => { setQ(""); setFCat(""); setFSem(""); };
+
   return (
     <div className="det-box">
       <div className="det-head">
@@ -570,10 +680,23 @@ function DetalleTab({ fechas, esAdmin, dia, setDia }: { fechas: string[]; esAdmi
           </select>
         </span>
       </div>
+      {!loading && rows.length > 0 && (
+        <TablaToolbar flush q={q} setQ={setQ} placeholder="Buscar artículo o categoría…" hayFiltros={hayFiltros} onLimpiar={limpiar}>
+          <FiltroSelect value={fCat} onChange={setFCat}>
+            <option value="">Categoría</option>{cats.map((c) => <option key={c} value={c}>{CAT_LABEL[c] ?? c}</option>)}
+          </FiltroSelect>
+          <FiltroSelect value={fSem} onChange={setFSem}>
+            <option value="">Disponibilidad</option>
+            <option value="ok">Verde · más de 5</option>
+            <option value="warn">Amarillo · 1 a 5</option>
+            <option value="bad">Rojo · agotado</option>
+          </FiltroSelect>
+        </TablaToolbar>
+      )}
       {loading ? <div className="empty">Cargando…</div> : !rows.length ? (
         <div className="empty">Sin datos de inventario. Ejecute <code>controles.sql</code> en Supabase.</div>
       ) : (
-        <div className="xls-wrap">
+        <div className="xls-wrap has-toolbar">
           <table className="xls-table det-table">
             <colgroup>
               <col className="cw1" /><col className="cw2" /><col /><col className="cwlimp" /><col /><col /><col />
@@ -586,7 +709,9 @@ function DetalleTab({ fechas, esAdmin, dia, setDia }: { fechas: string[]; esAdmi
               </tr>
             </thead>
             <tbody>
-              {rows.map((d) => (
+              {rowsFiltradas.length === 0 ? (
+                <tr><td colSpan={7} style={{ padding: "30px 16px", color: "var(--muted)" }}>Ningún artículo coincide con la búsqueda o los filtros.</td></tr>
+              ) : rowsFiltradas.map((d) => (
                 <tr key={d.id} className={`det-${semaforo(d.saldo)}`}>
                   <td>{CAT_LABEL[d.categoria] ?? d.categoria}</td>
                   <td className="c-ev">{d.articulo}</td>

@@ -532,3 +532,23 @@
 .rep-tot{font-size:14px;color:var(--ink-soft);margin-bottom:14px;padding-bottom:10px;border-bottom:2px solid var(--teal);font-weight:600}
 .rep-items-full{margin-top:0}
 .rep-items-full th{position:static}
+
+/* ---------- Barra de búsqueda y filtros por columna (tablas de Controles) ---------- */
+.tbl-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 14px;margin-top:18px;background:var(--paper);border:1px solid var(--line);border-bottom:none;border-radius:12px 12px 0 0}
+.tbl-toolbar.tbl-flush{margin-top:0;border-top:none;border-bottom:none;border-radius:0}
+.tbl-search{position:relative;flex:1 1 230px;min-width:170px;max-width:340px}
+.tbl-search input{width:100%;padding:9px 12px 9px 34px;border:1px solid var(--line);border-radius:9px;font-family:var(--sans);font-size:13.5px;color:var(--ink);background:#fff}
+.tbl-search input::placeholder{color:var(--muted)}
+.tbl-search input:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px rgba(21,127,159,.12)}
+.tbl-search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none}
+.tbl-filter{position:relative}
+.tbl-filter select{appearance:none;-webkit-appearance:none;padding:9px 30px 9px 12px;border:1px solid var(--line);border-radius:9px;font-family:var(--sans);font-size:13px;font-weight:600;color:var(--ink);background:#fff;cursor:pointer;min-width:118px}
+.tbl-filter select:focus{outline:none;border-color:var(--teal)}
+.tbl-filter select.on{border-color:var(--teal);color:var(--teal-d);background:var(--sky)}
+.tbl-filter::after{content:"";position:absolute;right:12px;top:50%;width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-70%) rotate(45deg);pointer-events:none}
+.tbl-filter select.on + .tbl-filter::after,.tbl-filter select.on~::after{border-color:var(--teal-d)}
+.tbl-clear{margin-left:auto;background:none;border:none;color:var(--navy);font-weight:600;font-size:13px;cursor:pointer;padding:6px 8px;white-space:nowrap}
+.tbl-clear:hover{text-decoration:underline}
+.xls-wrap.has-toolbar{margin-top:0;border-radius:0 0 12px 12px}
+.tbl-noresult{text-align:center;color:var(--muted);padding:34px 20px;background:var(--paper);border:1px solid var(--line);border-top:none;border-radius:0 0 12px 12px;font-size:14px}
+@media(max-width:720px){.tbl-search{flex:1 1 100%;max-width:none}.tbl-clear{margin-left:0}}
