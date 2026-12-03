@@ -141,7 +141,7 @@ export default function ControlesPanel({ email, rol }: { email: string; rol?: st
         </div>
 
         {loading ? <div className="empty">Cargando…</div> : tab === "pedidos" ? (
-          <PedidosMes fechas={fechas} pedidosPorFecha={pedidosPorFecha} esAdmin={esAdmin} onEditar={(p) => setEditando(p)} onChange={refrescar} />
+          <PedidosMes fechas={fechas} pedidosPorFecha={pedidosPorFecha} esAdmin={esAdmin} email={email} onEditar={(p) => setEditando(p)} onChange={refrescar} />
         ) : (
           <DetalleTab fechas={fechas} esAdmin={esAdmin} dia={detalleDia} setDia={setDetalleDia} />
         )}
@@ -437,8 +437,8 @@ function ReporteModal({ anio, mes, tipoInicial = "eventos", diaInicial, onClose 
 }
 
 /* ---------------- Tabla del mes completo (estilo Excel) ---------------- */
-function PedidosMes({ fechas, pedidosPorFecha, esAdmin, onEditar, onChange }: {
-  fechas: string[]; pedidosPorFecha: Record<string, Pedido[]>; esAdmin: boolean;
+function PedidosMes({ fechas, pedidosPorFecha, esAdmin, email, onEditar, onChange }: {
+  fechas: string[]; pedidosPorFecha: Record<string, Pedido[]>; esAdmin: boolean; email: string;
   onEditar: (p: Pedido) => void; onChange: () => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -474,7 +474,7 @@ function PedidosMes({ fechas, pedidosPorFecha, esAdmin, onEditar, onChange }: {
         <tbody>
           {diasConPedidos.map((fecha) => (
             <FilasDia key={fecha} fecha={fecha} delDia={pedidosPorFecha[fecha]}
-              esAdmin={esAdmin} busy={busy} onLiberar={liberar} onEditar={onEditar} />
+              esAdmin={esAdmin} email={email} busy={busy} onLiberar={liberar} onEditar={onEditar} />
           ))}
         </tbody>
       </table>
@@ -482,8 +482,8 @@ function PedidosMes({ fechas, pedidosPorFecha, esAdmin, onEditar, onChange }: {
   );
 }
 
-function FilasDia({ fecha, delDia, esAdmin, busy, onLiberar, onEditar }: {
-  fecha: string; delDia: Pedido[]; esAdmin: boolean;
+function FilasDia({ fecha, delDia, esAdmin, email, busy, onLiberar, onEditar }: {
+  fecha: string; delDia: Pedido[]; esAdmin: boolean; email: string;
   busy: string | null; onLiberar: (p: Pedido) => void; onEditar: (p: Pedido) => void;
 }) {
   const celdaFecha = (idx: number) => (
@@ -508,7 +508,7 @@ function FilasDia({ fecha, delDia, esAdmin, busy, onLiberar, onEditar }: {
           <td>{p.bajaplato_id ? <>{nombre(p.bajaplato_id)} <b>×{p.pax}</b></> : <span className="c-dash">—</span>}</td>
           <td>{p.servilleta_id ? <>{nombre(p.servilleta_id)} <b>×{p.pax}</b></> : <span className="c-dash">—</span>}</td>
           <td className="c-estado">
-            {esAdmin ? (
+            {(esAdmin || p.creado_por === email) ? (
               <>
                 <button className="xls-free" onClick={() => onEditar(p)}>Editar</button>{" "}
                 <button className="xls-free" style={{ color: "#B0413B" }} onClick={() => onLiberar(p)} disabled={busy === p.id}>{busy === p.id ? "…" : "Liberar"}</button>

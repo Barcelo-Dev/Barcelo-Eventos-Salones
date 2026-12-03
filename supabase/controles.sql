@@ -186,10 +186,12 @@ create policy pedidos_staff_read on pedidos for select to authenticated using (t
 -- Edición/borrado directos se hacen por funciones; solo el administrador puede modificar/eliminar filas.
 drop policy if exists pedidos_owner_mod on pedidos;
 drop policy if exists pedidos_admin_mod on pedidos;
-create policy pedidos_admin_mod on pedidos for update to authenticated using (es_admin()) with check (es_admin());
+drop policy if exists pedidos_mod on pedidos;
+create policy pedidos_mod on pedidos for update to authenticated using (es_admin() or creado_por = auth.email()) with check (es_admin() or creado_por = auth.email());
 drop policy if exists pedidos_owner_del on pedidos;
 drop policy if exists pedidos_admin_del on pedidos;
-create policy pedidos_admin_del on pedidos for delete to authenticated using (es_admin());
+drop policy if exists pedidos_del on pedidos;
+create policy pedidos_del on pedidos for delete to authenticated using (es_admin() or creado_por = auth.email());
 
 -- ---------- Construir mapa de demanda desde los campos ----------
 -- _acum: suma c unidades a la clave k dentro del mapa d (ignora claves vacías/0)
@@ -347,27 +349,33 @@ begin
   return to_jsonb(v_row);
 end; $$;
 
--- ---------- Liberar (borrar) un pedido: SOLO administrador ----------
+-- ---------- Liberar (borrar) un pedido: el administrador o el dueño del pedido ----------
 create or replace function liberar_pedido(p_id uuid)
 returns void language plpgsql security definer set search_path = public as $$
 declare v_row pedidos;
 begin
-  if not es_admin() then raise exception 'Solo un administrador puede liberar pedidos'; end if;
   select * into v_row from pedidos where id = p_id;
   if v_row.id is null then raise exception 'Pedido no encontrado'; end if;
+  if not (es_admin() or v_row.creado_por = auth.email()) then
+    raise exception 'Solo puede liberar sus propios pedidos';
+  end if;
   delete from pedidos where id = p_id;
 end; $$;
 
--- ---------- Editar un pedido: SOLO administrador (re-valida horario/inventario) ----------
+-- ---------- Editar un pedido: el administrador o el dueño (re-valida horario/inventario) ----------
 create or replace function actualizar_pedido(p_id uuid, p jsonb)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   v_fecha  date := (p->>'fecha')::date;
   v_inicio time := coalesce((p->>'hora_inicio')::time, time '00:00');
   v_dur    int  := coalesce((p->>'duracion_min')::int, 1440);
-  v_dem jsonb; v_row pedidos; v_falt text;
+  v_dem jsonb; v_row pedidos; v_falt text; v_creador text;
 begin
-  if not es_admin() then raise exception 'Solo un administrador puede editar pedidos'; end if;
+  select creado_por into v_creador from pedidos where id = p_id;
+  if v_creador is null then raise exception 'Pedido no encontrado'; end if;
+  if not (es_admin() or v_creador = auth.email()) then
+    raise exception 'Solo puede editar sus propios pedidos';
+  end if;
   if v_fecha is null then raise exception 'Fecha requerida'; end if;
   perform pg_advisory_xact_lock(hashtext('pedido-' || v_fecha::text));
 
