@@ -219,50 +219,116 @@ function ReporteModal({ anio, mes, tipoInicial = "eventos", diaInicial, onClose 
   }, [tipo, alcance, dia, manana, fechasMes, usaDia]);
 
   async function exportarPDF() {
-    const root = document.getElementById("reporte-print");
-    if (!root) return;
     setExportando(true);
     try {
-      const [{ jsPDF }, { default: html2canvas }] = await Promise.all([import("jspdf"), import("html2canvas")]);
-      const pdf = new jsPDF("p", "pt", "letter"); // tamaño carta
+      const [{ jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
+      const pdf = new jsPDF("p", "pt", "letter"); // tamaño carta, texto real
       const pageW = pdf.internal.pageSize.getWidth();
       const pageH = pdf.internal.pageSize.getHeight();
-      const margin = 28;
-      const usableW = pageW - margin * 2;
-      const bottom = pageH - margin;
-      const capturar = async (node: HTMLElement) => {
-        const c = await html2canvas(node, { scale: 2, backgroundColor: "#ffffff", useCORS: true, windowWidth: root.scrollWidth });
-        return { data: c.toDataURL("image/jpeg", 0.95), h: (c.height * usableW) / c.width };
-      };
-      // Corta una imagen más alta que una página en varias páginas
-      const agregarCortado = (data: string, h: number, yStart: number) => {
-        let heightLeft = h; let pos = yStart;
-        pdf.addImage(data, "JPEG", margin, pos, usableW, h);
-        heightLeft -= (bottom - yStart);
-        while (heightLeft > 1) { pdf.addPage(); pos = margin - (h - heightLeft); pdf.addImage(data, "JPEG", margin, pos, usableW, h); heightLeft -= (bottom - margin); }
+      const M = 40;                       // margen
+      const CW = pageW - M * 2;           // ancho de contenido
+      const FOOT = 26;                    // espacio para el pie
+      let y = M;
+      const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+      const espacio = (need: number) => { if (y + need > pageH - M - FOOT) { pdf.addPage(); y = M; } };
+
+      // Encabezado (banda oscura con texto) — solo en la 1.ª página
+      pdf.setFillColor(61, 71, 76); pdf.rect(M, y, CW, 60, "F");
+      pdf.setTextColor(255, 255, 255); pdf.setFont("helvetica", "bold"); pdf.setFontSize(15);
+      pdf.text("Barceló Guatemala City", M + 16, y + 26);
+      pdf.setFont("helvetica", "normal"); pdf.setFontSize(7.5); pdf.setTextColor(205, 214, 218);
+      pdf.text(encabezado.eyebrow.toUpperCase(), M + 16, y + 40);
+      pdf.setTextColor(255, 255, 255); pdf.setFont("helvetica", "bold"); pdf.setFontSize(12);
+      pdf.text(cap(encabezado.titulo), M + 16, y + 52);
+      y += 60 + 16;
+
+      const drawDaySep = (f: string) => {
+        espacio(24 + 110);
+        pdf.setFillColor(229, 238, 241); pdf.rect(M, y, CW, 22, "F");
+        pdf.setTextColor(28, 79, 112); pdf.setFont("helvetica", "bold"); pdf.setFontSize(10);
+        pdf.text(cap(fmtFechaLarga(f)), M + 12, y + 15);
+        y += 22 + 10;
       };
 
-      const porBloques = tipo === "eventos" || tipo === "resumen-evento";
-      if (porBloques) {
-        // Cada bloque (encabezado, día, evento, pie) completo: salta de página si no cabe
-        const bloques = Array.from(root.querySelectorAll("[data-rep-block]")) as HTMLElement[];
-        let y = margin;
-        for (const node of bloques) {
-          const { data, h } = await capturar(node);
-          if (h > bottom - margin) { // bloque más alto que una página: córtalo
-            if (y > margin) { pdf.addPage(); y = margin; }
-            agregarCortado(data, h, margin); pdf.addPage(); y = margin; continue;
-          }
-          const reserva = node.hasAttribute("data-keepnext") ? 150 : 0; // no dejar un título de día solo al final
-          if (y > margin && y + h + reserva > bottom) { pdf.addPage(); y = margin; }
-          pdf.addImage(data, "JPEG", margin, y, usableW, h);
-          y += h + 8;
+      const drawEvento = (p: Pedido) => {
+        espacio(110);
+        // título + horario
+        pdf.setTextColor(51, 59, 63); pdf.setFont("helvetica", "bold"); pdf.setFontSize(13);
+        pdf.text(p.evento || "Evento sin nombre", M, y + 2);
+        if (p.hora_inicio) {
+          pdf.setTextColor(21, 127, 159); pdf.setFontSize(11);
+          pdf.text(`${hhmm(p.hora_inicio)} - ${fromMin(toMin(p.hora_inicio) + (p.duracion_min || 0))}`, M + CW, y + 2, { align: "right" });
+        }
+        y += 8;
+        pdf.setDrawColor(21, 127, 159); pdf.setLineWidth(1.4); pdf.line(M, y, M + CW, y);
+        y += 14;
+        // meta (4 columnas)
+        const meta: [string, string][] = [["SALÓN", p.salon || "—"], ["SERVICIO", p.servicio || "—"], ["PERSONAS", `${p.pax} pax`], ["EJECUTIVA", p.ejecutiva || "—"]];
+        const cw = CW / 4;
+        meta.forEach((m, i) => {
+          const x = M + cw * i;
+          pdf.setFont("helvetica", "bold"); pdf.setFontSize(7); pdf.setTextColor(107, 118, 123); pdf.text(m[0], x, y);
+          pdf.setFont("helvetica", "normal"); pdf.setFontSize(10); pdf.setTextColor(51, 59, 63); pdf.text(m[1], x, y + 13);
+        });
+        y += 28;
+        pdf.setFont("helvetica", "bold"); pdf.setFontSize(7.5); pdf.setTextColor(107, 118, 123);
+        pdf.text("MOBILIARIO Y MANTELERÍA A PREPARAR", M, y);
+        y += 6;
+        const items = itemsDePedido(p);
+        if (items.length === 0) {
+          pdf.setFont("helvetica", "italic"); pdf.setFontSize(9); pdf.setTextColor(107, 118, 123);
+          pdf.text("Sin artículos registrados.", M, y + 12); y += 24;
+        } else {
+          autoTable(pdf, {
+            startY: y, margin: { left: M, right: M },
+            head: [["Categoría", "Artículo", "Cantidad"]],
+            body: items.map((it) => [it.cat, it.nombre, String(it.cant)]),
+            theme: "grid",
+            styles: { font: "helvetica", fontSize: 9, cellPadding: 4, textColor: [51, 59, 63], lineColor: [221, 228, 230], lineWidth: 0.5 },
+            headStyles: { fillColor: [229, 238, 241], textColor: [28, 79, 112], fontStyle: "bold", fontSize: 7.5 },
+            columnStyles: { 0: { cellWidth: 120 }, 2: { cellWidth: 70, halign: "right", fontStyle: "bold" } },
+          });
+          y = (pdf as any).lastAutoTable.finalY + 16;
+        }
+      };
+
+      const vacio = (txt: string) => { pdf.setFont("helvetica", "normal"); pdf.setFontSize(11); pdf.setTextColor(107, 118, 123); pdf.text(txt, pageW / 2, y + 30, { align: "center" }); y += 50; };
+
+      if (tipo === "eventos" || tipo === "resumen-evento") {
+        if (porMes) {
+          if (diasConEventos.length === 0) vacio(`No hay eventos registrados en ${MESES[mes]} ${anio}.`);
+          else diasConEventos.forEach((f) => { drawDaySep(f); porFecha[f].forEach(drawEvento); });
+        } else {
+          if (pedidos.length === 0) vacio("No hay eventos para esta fecha.");
+          else pedidos.forEach(drawEvento);
         }
       } else {
-        // Resúmenes (tablas): imagen completa cortada por páginas
-        const { data, h } = await capturar(root);
-        agregarCortado(data, h, margin);
+        // Resumen por día / por mes (sumatoria)
+        pdf.setFont("helvetica", "bold"); pdf.setFontSize(11); pdf.setTextColor(21, 127, 159);
+        pdf.text(`${pedidos.length} evento${pedidos.length === 1 ? "" : "s"}  ·  ${totalPax} personas en total`, M, y + 4); y += 18;
+        if (pedidos.length === 0) vacio("No hay pedidos en este período.");
+        else {
+          autoTable(pdf, {
+            startY: y, margin: { left: M, right: M },
+            head: [["Categoría", "Artículo", "Cantidad total"]],
+            body: agregados.map((it) => [it.cat, it.nombre, String(it.cant)]),
+            theme: "grid",
+            styles: { font: "helvetica", fontSize: 10, cellPadding: 5, textColor: [51, 59, 63], lineColor: [221, 228, 230], lineWidth: 0.5 },
+            headStyles: { fillColor: [21, 127, 159], textColor: [255, 255, 255], fontStyle: "bold", fontSize: 9 },
+            columnStyles: { 0: { cellWidth: 150 }, 2: { cellWidth: 100, halign: "right", fontStyle: "bold" } },
+          });
+        }
       }
+
+      // Pie en cada página
+      const n = pdf.getNumberOfPages();
+      for (let i = 1; i <= n; i++) {
+        pdf.setPage(i);
+        pdf.setFont("helvetica", "normal"); pdf.setFontSize(7.5); pdf.setTextColor(107, 118, 123);
+        pdf.text(`Barceló Eventos & Salones · Generado ${generado}`, M, pageH - 18);
+        pdf.text(`Página ${i} de ${n}`, pageW - M, pageH - 18, { align: "right" });
+      }
+
       const suf = usaDia ? dia : `${MESES[mes].toLowerCase()}-${anio}`;
       pdf.save(`reporte-${tipo}-${suf}.pdf`);
     } catch (e: any) {
